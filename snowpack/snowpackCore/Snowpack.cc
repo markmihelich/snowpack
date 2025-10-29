@@ -1092,7 +1092,11 @@ bool Snowpack::compTemperatureProfile(const CurrentMeteo& Mdata, SnowStation& Xd
 					if(mu.second < 0.) {
 						Xdata.Edata[e].meltfreeze_tk = -1. * (sqrt(A * f * A * f * tmp_T * tmp_T + (2. * A * f * tmp_Theta - 2. * A * f * A * f * mu.first) * tmp_T + tmp_Theta * tmp_Theta - 2. * A * f * mu.first * tmp_Theta - 4. * A * f * mu.second * Xdata.Edata[e].salinity + A * f * A * f * mu.first * mu.first) - A * f * tmp_T - tmp_Theta - A * f * mu.first) / (2. * A * f);
 					} else {
-						Xdata.Edata[e].meltfreeze_tk = IOUtils::C_TO_K(0.);
+						if (BrineSal_new > 0.) {
+							Xdata.Edata[e].meltfreeze_tk = tmp_T;
+						} else {
+							Xdata.Edata[e].meltfreeze_tk = IOUtils::C_TO_K(0.);
+						}
 					}
 				}
 
@@ -1112,6 +1116,8 @@ bool Snowpack::compTemperatureProfile(const CurrentMeteo& Mdata, SnowStation& Xd
 					}
 					// Correct volumetric changes in upper and lower half of element proportional to limits
 					dth_i_down[e] = dth_i_up[e] = dth_i_lim;
+				} else {
+					dth_i_down[e] = dth_i_up[e] = dth_i_sum;
 				}
 
 				// Track max. abs. change in ice contents
