@@ -559,13 +559,7 @@ std::pair<double, double> SeaIce::getMu(const double& Sal)
 		mu1 = -SeaIce::mu;
 	} else if (thermalmodel == VANCOPPENOLLE2019) {
 		// Numerical differentiation:
-		if(Sal < Constants::eps) {
-			// Left window
-			mu1 = (this->calculateMeltingTemperature(Sal - Constants::eps) - this->calculateMeltingTemperature(Sal - 2.*Constants::eps)) / Constants::eps;
-		} else {
-			// Centered window
-			mu1 = (this->calculateMeltingTemperature(Sal + Constants::eps) - this->calculateMeltingTemperature(Sal - Constants::eps)) / (2. * Constants::eps);
-		}
+		mu1 = (this->calculateMeltingTemperature(Sal + Constants::eps) - this->calculateMeltingTemperature(Sal - Constants::eps)) / (2. * Constants::eps);
 	} else if (thermalmodel == VANCOPPENOLLE2019_M) {
 		const double a1 = -0.16055612425953938;
 		const double a2 = -13.296596377964793;
