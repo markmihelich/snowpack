@@ -11,7 +11,7 @@ IF(DEFINED ENV{VERSION_MAJOR} AND DEFINED ENV{VERSION_MINOR} AND DEFINED ENV{VER
 ELSE()
 	SET(VERSION_MAJOR 3 CACHE INTERNAL "Major version")
 	SET(VERSION_MINOR 7 CACHE INTERNAL "Minor version")
-	SET(VERSION_PATCH 0 CACHE INTERNAL "Patch version")
+	SET(VERSION_PATCH 1 CACHE INTERNAL "Patch version")
 ENDIF()
 
 SET(LIBPREFIX "lib") #make sure ALL plugins are libXXX for ALL plateforms
@@ -26,7 +26,7 @@ INCLUDE("${CMAKE_SOURCE_DIR}/tools/cmake/SetCompilerOptions.cmake")
 SET_COMPILER_OPTIONS()
 
 # These variables are required to set the exe icon and metadata on Windows and require variables from SET_COMPILER_OPTIONS()
-SET(CPACK_PACKAGE_DESCRIPTION_SUMMARY "This is the SNOWPACK model ([Bartelt 2002], [Lehning 2002a], [Lehning 2002b]) for physical modeling of snow pack. This consists of a library and a program calling it so it can easily be integrated into other models.")
+SET(CPACK_PACKAGE_DESCRIPTION_SUMMARY "SNOWPACK: physical modeling of the snow cover as standalone version and library for easy integration into other applications")
 SET(CPACK_PACKAGE_NAME "Snowpack")
 SET(CPACK_PACKAGE_VENDOR "WSL Institute for Snow and Avalanche Research")
 STRING(TIMESTAMP CURR_YEAR "%Y")
