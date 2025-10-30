@@ -52,7 +52,6 @@ IF(WIN32)
 ELSE(WIN32)
 	OPTION(BUILD_STATIC_LIBS "Set to ON to build static libraries" OFF)
 	SET(DOC_PATH "share/doc/${CMAKE_PROJECT_NAME}")
-
 	#The following pre-processor variables are automatically defined:
 	# __linux, __GNUC__, __CYGWIN__, _WIN32, __MINGW32__, __APPLE__
 	IF(UNIX)
@@ -68,7 +67,7 @@ ELSE(WIN32)
 			ELSE(APPLE)
 				SET(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-rpath,'$ORIGIN',-rpath,'$ORIGIN'/../lib")
 			ENDIF(APPLE)
-			
+
 			# add the automatically determined parts of the RPATH
 			SET(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
 			# the RPATH to be used when installing, but only if it's not a system directory
@@ -82,6 +81,7 @@ ELSE(WIN32)
 
 		IF(APPLE)
 			SET(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum OS X deployment version") # High Sierra, consider going to 11 when XCode 26 comes out...(it won't support anything lower than 11)
+
 			#generate the application plist file for the bundle
 			STRING(TIMESTAMP TODAY_ISO UTC)
 			SET(MIO_BINARY "snowpack")	#this will be set later in applications/CMakeLists.txt, but it is needed here for the plist file
@@ -142,6 +142,7 @@ SET(CMAKE_CXX_FLAGS_DEBUG "${DEBUG} ${WARNINGS} ${EXTRA_WARNINGS}" CACHE STRING 
 SET(CMAKE_CXX_FLAGS_CXXFLAGS "$ENV{CXXFLAGS}" CACHE STRING "" FORCE)
 MARK_AS_ADVANCED(FORCE CMAKE_CXX_FLAGS_CXXFLAGS)
 
+###########################################################
 #Add subdirectory, so they can inherit all variables defined above
 ADD_SUBDIRECTORY(snowpack/plugins)
 ADD_SUBDIRECTORY(snowpack/snowpackCore)
@@ -177,7 +178,6 @@ INSTALL(FILES ${hpluginfiles} DESTINATION include/snowpack/plugins COMPONENT hea
 INSTALL(FILES ${pugifiles} DESTINATION include/snowpack/plugins/pugixml COMPONENT headers)
 INSTALL(FILES ${hcorefiles} DESTINATION include/snowpack/snowpackCore COMPONENT headers)
 
-
 #Build the documentation if doxygen is found
 INCLUDE(FindDoxygen)
 IF(CMAKE_VERSION VERSION_GREATER 3.9)
@@ -200,7 +200,7 @@ IF(INSTALL_DOC)
 	ENDIF (DOXYGEN_FOUND)
 
 	INSTALL(FILES ${DOC_FILES} DESTINATION ${DOC_PATH} COMPONENT documentation)
-	INSTALL(DIRECTORY doc/examples USE_SOURCE_PERMISSIONS DESTINATION ${DOC_PATH} COMPONENT examples PATTERN ".svn" EXCLUDE)
+	INSTALL(DIRECTORY doc/examples USE_SOURCE_PERMISSIONS DESTINATION ${DOC_PATH} COMPONENT examples PATTERN ".git*" EXCLUDE)
 ENDIF(INSTALL_DOC)
 
 FILE(GLOB xmlfiles "inishell-apps/*.xml" "inishell-apps/*.png")
@@ -209,17 +209,18 @@ INSTALL(FILES ${xmlfiles} DESTINATION "${DOC_PATH}/inishell-apps" COMPONENT reso
 ###########################################################
 
 ADD_CUSTOM_TARGET(distclean make clean
-	COMMAND cmake -E remove CMakeCache.txt CTestTestfile.cmake DartConfiguration.tcl CPack*.cmake cmake_*.cmake install_manifest.txt Makefile CMakeDoxy*
+	COMMAND cmake -E remove CMakeCache.txt CTestTestfile.cmake cmake_*.cmake compile_commands.json install_manifest*.txt CMakeDoxy* CPack*.cmake DartConfiguration.tcl compilation.log
+	COMMAND cmake -E remove snowpack/icons/snowpack.rc tools/snowpack.plist
+	COMMAND cmake -E remove_directory _CPack_Packages
 	COMMAND cmake -E remove "lib/libsnow*.${DLL_EXT}" "lib/libsnow*.${STAT_EXT}" "lib/libsnow*.lib"
 	COMMAND cmake -E remove */CMakeCache.txt */CTestTestfile.cmake */cmake_install.cmake
 	COMMAND cmake -E remove *~ snowpack/*~ snowpack/*/*~ applications/snowpack/*~
-	COMMAND cmake -E remove applications/snowpack/cmake_install.cmake applications/snowpack/Makefile  applications/snowpack/cmake_*.cmake
-	COMMAND cmake -E remove */*/CMakeCache.txt */*/CTestTestfile.cmake */*/cmake_install.cmake
+	COMMAND cmake -E remove */cmake_*.cmake */*/CMakeCache.txt */*/CTestTestfile.cmake */*/cmake_*.cmake
+	COMMAND cmake -E remove Makefile */Makefile */*/Makefile tests/Makefile tests/*/Makefile applications/*/Makefile
 	COMMAND cmake -E remove_directory CMakeFiles snowpack/CMakeFiles snowpack/*/CMakeFiles applications/snowpack/CMakeFiles
-	COMMAND cmake -E remove compile_commands.json
-	COMMAND cmake -E remove_directory Testing
+	COMMAND cmake -E remove_directory Testing tests/Testing tests/*/Testing
 	COMMAND cmake -E remove_directory tests/CMakeFiles tests/*/CMakeFiles
-	COMMAND cmake -E remove tests/Makefile tests/*/Makefile tests/CTestTestfile.cmake tests/*/CTestTestfile.cmake tests/cmake_install.cmake tests/*/cmake_install.cmake
+	COMMAND cmake -E remove tests/CTestTestfile.cmake tests/*/CTestTestfile.cmake
 	COMMAND cmake -E remove tests/*~ tests/*/*~
 	COMMAND cmake -E remove tests/res1exp/output/* tests/res5exp/output/*
 )
@@ -231,7 +232,6 @@ CONFIGURE_FILE(
 	IMMEDIATE @ONLY)
 
 ADD_CUSTOM_TARGET(uninstall "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_BINARY_DIR}/cmake_uninstall.cmake")
-
 
 ###########################################################
 ## CPACK section
@@ -246,7 +246,7 @@ IF(CPACK_BUNDLE_ALL)
 			FILE(GLOB stdlibs "${CMAKE_SOURCE_DIR}/bin/libstdc++*.dll")
 			FILE(GLOB libgcc "${CMAKE_SOURCE_DIR}/bin/libgcc_s_seh*.dll")
 			IF("${stdlibs}" STREQUAL "")
- 		        MESSAGE("STDLIBS not found! Please make sure the dlls from your compiler for libwinpthread*, libstdc++* and libgcc_s_seh* are in ${CMAKE_SOURCE_DIR}/bin")
+				MESSAGE("STDLIBS not found! Please make sure the dlls from your compiler for libwinpthread*, libstdc++* and libgcc_s_seh* are in ${CMAKE_SOURCE_DIR}/bin")
 			ENDIF("${stdlibs}" STREQUAL "")
 			SET(ALL_RX_PERM OWNER_READ OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
 			#SET(ALL_RO_PERM OWNER_READ GROUP_READ WORLD_READ)
@@ -348,7 +348,6 @@ IF(UNIX)
 		SET(CPACK_BUNDLE_NAME "${CPACK_PACKAGE_NAME}")
 		SET(CPACK_PACKAGE_ICON "${CMAKE_SOURCE_DIR}/snowpack/icons/snowpack.icns")
 		SET(CPACK_BUNDLE_ICON "${CMAKE_SOURCE_DIR}/snowpack/icons/snowpack.icns")
-		INSTALL(CODE "execute_process(COMMAND ${CMAKE_COMMAND} -E create_symlink bin/snowpack /usr/bin/snowpack)")
 	ELSE(APPLE)	#Linux packages: rmp, deb and tgz
 		SET(CPACK_GENERATOR "DEB;RPM;TGZ" CACHE STRING "Which packages to build")
 		MARK_AS_ADVANCED(FORCE CPACK_GENERATOR)
