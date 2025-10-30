@@ -19,7 +19,7 @@
 	<key>CFBundleVersion</key>
 	<string>@VERSION_MAJOR@.@VERSION_MINOR@.@VERSION_PATCH@</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>© @CPACK_PACKAGE_VENDOR@, 2015-@CURR_YEAR@</string>
+	<string>© @CPACK_PACKAGE_VENDOR@, 1999-@CURR_YEAR@</string>
 	<key>CFBundleGetInfoString</key>
 	<string>@CPACK_PACKAGE_NAME@ @_versionString@</string>
 	<key>CFBundleIconFile</key>
