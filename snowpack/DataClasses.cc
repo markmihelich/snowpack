@@ -2763,8 +2763,7 @@ void SnowStation::mergeElements(ElementData& EdataLower, const ElementData& Edat
 	const double L_lower = EdataLower.L; //Thickness of lower element
 	const double L_upper = EdataUpper.L; //Thickness of upper element
 	double LNew = L_lower;               //Thickness of "new" element
-	double theta_air_lower=EdataLower.theta[AIR]; // the volume fraction of air for the lower element before any changes
-	double Rho_lower=EdataLower.Rho; // the density of the lower element before any changes
+	const double Rho_lower = EdataLower.Rho; // the density of the lower element before any changes
 
 	if (merge) {
 		// Determine new element length under the condition of keeping the density of the lower element constant, if the density of the lower element is larger than the upper element.
