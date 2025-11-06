@@ -147,7 +147,6 @@ class Snowpack {
 		bool soil_flux, useSoilLayers;
 		bool coupled_phase_changes;
 		bool combine_elements, reduce_n_elements, force_add_snowfall, change_bc, meas_tss;
-		bool vw_dendricity;
 		bool enhanced_wind_slab; ///< to use an even stronger wind slab densification than implemented by default
 		std::string snow_erosion; // erosion of snow: NONE, HS_DRIVEN, FREE, VIRTUAL or REDEPOSIT
 		std::string snow_redistribution; // redistribution of snow from windward (luv) slope to leeward slope
@@ -165,6 +164,13 @@ class Snowpack {
 		bool forestfloor_alb;
 		bool rime_index, newsnow_lwc, read_dsm;
 		std::string soil_evaporation, soil_thermal_conductivity;
+
+		enum class new_snow_dd_parameterizations{DD_CONSTANT, DD_STEP_WIND, DD_ZWART, DD_JORDY, DD_CROCUS, DD_KRUYT, UNKNOWN};
+		enum class new_snow_sp_parameterizations{SP_CONSTANT, SP_STEP_WIND, SP_ZWART, SP_JORDY, SP_CROCUS, SP_KRUYT, UNKNOWN};
+		static new_snow_dd_parameterizations get_new_snow_dd_parameterization(const SnowpackConfig& cfg);
+		static new_snow_sp_parameterizations get_new_snow_sp_parameterization(const SnowpackConfig& cfg);
+		new_snow_dd_parameterizations new_snow_dd_parameterization;
+		new_snow_sp_parameterizations new_snow_sp_parameterization;
 }; //end class Snowpack
 
 #endif
