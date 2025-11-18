@@ -622,6 +622,8 @@ std::vector<double> ReSolver1d::AssembleRHS( const size_t& lowernode,
 					+ Xdata.cos_sl*(k_np1_m_ip12[i]*(z[i]+0.5*(dz_[i]))-k_np1_m_im12[i]*(z[i]-0.5*(dz_[i]))) * (drho_down);
 				break;
 			}
+			default:
+				throw InvalidArgumentException("Please provide a salinity mixing model!", AT);
 		}
 		if(i==uppernode) {
 			Salinity.flux_up[uppernode]+=Salinity.flux_up_2[uppernode];
