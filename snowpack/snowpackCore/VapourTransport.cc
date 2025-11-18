@@ -82,7 +82,7 @@ VapourTransport::VapourTransport(const SnowpackConfig& cfg)
                  sn_dt(IOUtils::nodata), timeStep(IOUtils::nodata), waterVaporTransport_timeStep(IOUtils::nodata),
                  hoar_thresh_rh(IOUtils::nodata), hoar_thresh_vw(IOUtils::nodata), hoar_thresh_ta(IOUtils::nodata),
                  useSoilLayers(false), water_layer(false), enable_vapour_transport(false),
-                 diffusionScalingFactor_(1.0), height_of_meteo_values(0.), adjust_height_of_meteo_values(true), waterVaporTransport_timeStepAdjust(false)
+                 height_of_meteo_values(0.), adjust_height_of_meteo_values(true), waterVaporTransport_timeStepAdjust(false)
 {
 	cfg.getValue("VARIANT", "SnowpackAdvanced", variant);
 
@@ -817,7 +817,7 @@ bool VapourTransport::compDensityProfile(const CurrentMeteo& Mdata, SnowStation&
 
 		// Solver settings
 		solver.setTolerance(Constants::eps2);
-		solver.setMaxIterations(10*nE);
+		solver.setMaxIterations(static_cast<long>(10*nE));
 
 		solver.compute(A);
 		if (solver.info() != Eigen::Success) {
