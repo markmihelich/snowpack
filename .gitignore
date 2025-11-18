@@ -56,6 +56,8 @@ CPackSourceConfig.cmake
 /doc/examples/output/*
 
 #Ctest generated files
+*CTestTestfile.cmake
+*DartConfiguration.tcl
 tests/albedo/albedoTest
 tests/implicitsolver/implicitsolverTest
 tests/linearsolver/linearsolverTest
