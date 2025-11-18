@@ -717,10 +717,10 @@ bool VapourTransport::compDensityProfile(const CurrentMeteo& Mdata, SnowStation&
 
 	BiCGSTAB<SparseMatrix<double> > solver; // Built-in iterative solver
 
-	SparseMatrix<double,RowMajor> A(nX,nX);
+	SparseMatrix<double,RowMajor> A(static_cast<long>(nX),static_cast<long>(nX));
 	std::vector<Trip> tripletList(nX);
-	VectorXd b(nX);
-	VectorXd xx(nX);
+	VectorXd b(static_cast<long>(nX));
+	VectorXd xx(static_cast<long>(nX));
 
 	// grid
 	std::vector<double> z(nN,0.);
@@ -780,10 +780,10 @@ bool VapourTransport::compDensityProfile(const CurrentMeteo& Mdata, SnowStation&
 				dz_d = z[k]-z[k-1];
 				eps_n = (0.5 * eps_[k] + 0.5 * eps_[k-1]);
 
-				b[k] = eps_n*NDS[k].rhov/timeStep+hm_[k]*as_[k]*(saturationDensity-(1-f)*NDS[k].rhov);
-				b[k] += -NDS[k].rhov*((1-f)*2.0*eps_[k]*D_[k]/dz_u/(dz_u+dz_d)+(1-f)*2.0*eps_[k-1]*D_[k-1]/dz_d/(dz_u+dz_d));
-				b[k] += -NDS[k+1].rhov*(1-f)*-2.0*eps_[k]*D_[k]/dz_u/(dz_u+dz_d);
-				b[k] += -NDS[k-1].rhov*(1-f)*-2.0*eps_[k-1]*D_[k-1]/dz_d/(dz_u+dz_d);
+				b[static_cast<long>(k)] = eps_n*NDS[k].rhov/timeStep+hm_[k]*as_[k]*(saturationDensity-(1-f)*NDS[k].rhov);
+				b[static_cast<long>(k)] += -NDS[k].rhov*((1-f)*2.0*eps_[k]*D_[k]/dz_u/(dz_u+dz_d)+(1-f)*2.0*eps_[k-1]*D_[k-1]/dz_d/(dz_u+dz_d));
+				b[static_cast<long>(k)] += -NDS[k+1].rhov*(1-f)*-2.0*eps_[k]*D_[k]/dz_u/(dz_u+dz_d);
+				b[static_cast<long>(k)] += -NDS[k-1].rhov*(1-f)*-2.0*eps_[k-1]*D_[k-1]/dz_d/(dz_u+dz_d);
 
 				v_ij = f * 2.0 * eps_[k] * D_[k] / dz_u / (dz_u + dz_d) + f * 2.0 * eps_[k-1] * D_[k-1] / dz_d / (dz_u + dz_d) + eps_n * 1.0 / timeStep + hm_[k] * as_[k] * f;
 				tripletList.push_back(Trip(static_cast<int>(k), static_cast<int>(k), v_ij));		// Set up the matrix diagonal
@@ -795,16 +795,16 @@ bool VapourTransport::compDensityProfile(const CurrentMeteo& Mdata, SnowStation&
 				tripletList.push_back(Trip(static_cast<int>(k), static_cast<int>(k) - 1, v_ij));	// Set up the matrix lower diagonals, k-1
 			} if (k == nN-1) {
 				// Normal top B.C. assuming satuarion condition for the uppermost node of snowpack
-				b[k] = saturationDensity;
+				b[static_cast<long>(k)] = saturationDensity;
 				v_ij = 1.0;
 				tripletList.push_back(Trip(static_cast<int>(k), static_cast<int>(k), v_ij));		// Set up the matrix diagonal
 			} if (k == 0) {
 				if (bottomDirichletBCtypeSaturation) {
-					b[k] = saturationDensity; // Assume saturation
+					b[static_cast<long>(k)] = saturationDensity; // Assume saturation
 					v_ij = 1.0;
 					tripletList.push_back(Trip(static_cast<int>(k), static_cast<int>(k), v_ij));	// Set up the matrix diagonal
 				} else {
-					b[k] = NDS[k].rhov;
+					b[static_cast<long>(k)] = NDS[k].rhov;
 					v_ij = 1.0;
 					tripletList.push_back(Trip(static_cast<int>(k), static_cast<int>(k), v_ij));	// Set up the matrix diagonal
 				}
@@ -855,7 +855,7 @@ bool VapourTransport::compDensityProfile(const CurrentMeteo& Mdata, SnowStation&
 
 		for (size_t k = 0; k <= nN-1; k++) {
 			oldVaporDenNode[k]=NDS[k].rhov;
-			NDS[k].rhov=xx(k);
+			NDS[k].rhov=xx(static_cast<long>(k));
 			double error = std::abs(NDS[k].rhov-oldVaporDenNode[k]);
 			if(NDS[k].rhov<0) {
 				std::ostringstream err_msg;
