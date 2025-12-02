@@ -269,10 +269,10 @@ https://snowpack.slf.ch
 							<help>Allow excess water in the preferential flow domain to contribute to ice lenses / layers? See &lt;a href="https://doi.org/10.5194/tc-14-3449-2020"&gt;Quéno et al.&lt;/a&gt; for details. If enabled, it requires to specify the fractional ice reservoir volume (Vol_Frac_IR) and the cummulated ice reservoir volume (Vol_Frac_CIR) in the *.sno file, directly following the column Vol_Frac_I. (default: FALSE)</help>
 						</parameter>
 					</option>
-					<help>&lt;a href="https://snowpack.slf.ch/doc-dev/html/water_transport.html#preferential_flow"&gt;Dual domain approach&lt;/a&gt; to simulate preferential flow. When set to TRUE, it requires to specify the &lt;a href="https://snowpack.slf.ch/doc-dev/html/smet.html#layers_data"&gt;volumetric water content in preferential flow&lt;/a&gt; (Vol_Frac_WP) in the *.sno file, directly following the column Vol_Frac_W. (default: FALSE)</help>
+					<help>&lt;a href="https://snowpack.slf.ch/doc-release/html/water_transport.html#preferential_flow"&gt;Dual domain approach&lt;/a&gt; to simulate preferential flow. When set to TRUE, it requires to specify the &lt;a href="https://snowpack.slf.ch/doc-release/html/smet.html#layers_data"&gt;volumetric water content in preferential flow&lt;/a&gt; (Vol_Frac_WP) in the *.sno file, directly following the column Vol_Frac_W. (default: FALSE)</help>
 				</parameter>
 			</option>
-			<help>&lt;a href="https://snowpack.slf.ch/doc-dev/html/water_transport.html"&gt;Water transport model&lt;/a&gt; to use in snow: simple bucket model (default), Nied model or Richards equation solver</help>
+			<help>&lt;a href="https://snowpack.slf.ch/doc-release/html/water_transport.html"&gt;Water transport model&lt;/a&gt; to use in snow: simple bucket model (default), Nied model or Richards equation solver</help>
 		</parameter>
 		<parameter key="WATERTRANSPORTMODEL_SOIL" type="alternative" longlabel="true">
 			<option value="BUCKET"/>
