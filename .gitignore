@@ -12,6 +12,7 @@ install_manifest.txt
 *build/
 sandbox/
 **/*iconset*/
+/tools/*.plist
 **/.nfs*
 
 #generated files
