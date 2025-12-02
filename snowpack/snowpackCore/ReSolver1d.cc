@@ -223,9 +223,11 @@ ReSolver1d::ReSolver1d(const SnowpackConfig& cfg, const bool& matrix_part)
 
 
 /**
- * @brief Solving system of equations using Thomas Algorithm \n
- * The following function solves a tridiagonal system of equations using Thomas Algorithm \n
- * @author http://en.wikipedia.org/wiki/Tridiagonal_matrix_algorithm
+ * @brief Solving system of equations using Thomas Algorithm
+ * @details
+ * The following function solves a tridiagonal system of equations using
+ * <a href="http://en.wikipedia.org/wiki/Tridiagonal_matrix_algorithm">Thomas Algorithm</a>.
+ *
  * @param n number of equations
  * @param a sub-diagonal (means it is the diagonal below the main diagonal) -- indexed from 0..n-2
  * @param b the main diagonal
@@ -269,14 +271,17 @@ int ReSolver1d::TDMASolver (size_t n, double *a, double *b, double *c, double *v
 }
 
 /**
- * @brief Solving system of equations using matrix inversion \n
- * The following function solves a tridiagonal system of equations using \n
- * Moore-Penrose matrix inversion, using SVD, giving a pseudo-inverse of a. \n
+ * @brief Solving system of equations using matrix inversion
+ * @details
+ * The following function solves a tridiagonal system of equations using
+ * Moore-Penrose matrix inversion, using SVD, giving a pseudo-inverse of a.
  * @author Nander Wever
+ *
  * @param m number of rows in matrix
  * @param n number of columns in matrix
  * @param lda leading dimension of matrix
  * @param a pointer to top-left corner of matrix to inverse
+ * @return -1 in case of errors, 0 otherwise
  */
 #ifdef CLAPACK
 int ReSolver1d::pinv(int m, int n, int lda, double *a)
@@ -401,7 +406,8 @@ int ReSolver1d::pinv(int /*m*/, int /*n*/, int /*lda*/, double */*a*/) {
 
 
 /**
- * @brief Initializing the finite differences grid for solving Richards Equation \n
+ * @brief Initializing the finite differences grid for solving Richards Equation
+ * @details
  * The function fills vectors z, dz, dz_, dz_up and dz_down.
  * @author Nander Wever
  * @param EMS ElementData structure
@@ -648,9 +654,11 @@ std::vector<double> ReSolver1d::AssembleRHS( const size_t& lowernode,
 
 
 /**
- * @brief Solve Richards Equation \n
- * Solve Richards Equation \n
+ * @brief Solve Richards Equation
  * @author Nander Wever
+ * @details Solve <a href="https://en.wikipedia.org/wiki/Richards_equation">Richards Equation</a> for the movement of
+ * water in a porous, unsaturated media.
+ *
  * @param Xdata SnowStation object for which Richards Equation should be solved
  * @param Sdata SurfaceFluxes object to store fluxes
  * @param ql latent heat flux that should be considered as evaporation in the upper boundary condition

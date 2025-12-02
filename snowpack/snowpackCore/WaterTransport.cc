@@ -87,7 +87,17 @@ using namespace mio;
  *     large phase changes can occur at the first time step. To enforce thermal equilibrium in the soil, the key REQ_INITIALIZE_SOIL can be set to true. This then repartitions
  *     the ICE and WATER content of the layer, while keeping the temperature constant, at the first time step after initialization.
  *
- * @section snowpack_wt_keys Configuration keys
+ * @section snowpack_wt_keys Configuration keys & SNO files fields
+ *
+ * Please have a look at the \ref layers_data "initial layer data specification" as the *.sno files have to contain additional fields for several of these submodels.
+ *
+ * The following configuration keys are available to control the water t6ransport modeling:
+ *    - WATERTRANSPORTMODEL_SNOW: either BUCKET (default), NIED or RICHARDSEQUATION;
+ *         - PREF_FLOW: either TRUE or FALSE (default);
+ *               - ICE_RESERVOIR: either TRUE or FALSE (default);
+ *         - PREF_FLOW_RAIN_INPUT_DOMAIN: either MATRIX (default) or PREF_FLOW;
+ *    - WATERTRANSPORTMODEL_SOIL: either BUCKET (default), NIED or RICHARDSEQUATION. Please note that if using RICHARDSEQUATION for the snow,
+ * it is mandatory to also use it for the soil.
  *
  */
 
@@ -495,18 +505,21 @@ void WaterTransport::compTopFlux(double& ql, SnowStation& Xdata, SurfaceFluxes& 
 }
 
 /**
- * @brief Merging snow elements \n
- * - Starting from the surface, merge as many snow elements as you can; \n
- * 	  Merge too thin elements with their lower neighbour; keep buried SH and tagged layers longer on \n
- * 	  but enforce merging for uncovered but previously buried SH \n
- * 	  => Use SnowStation::mergeElements() to compute the properties of the lower element
- * - NOTE
+ * @brief Merging snow elements
+ * @details
+ * Starting from the surface, merge as many snow elements as you can;
+ * Merge too thin elements with their lower neighbour; keep buried SH and tagged layers longer on
+ * but enforce merging for uncovered but previously buried SH
+ * => Use SnowStation::mergeElements() to compute the properties of the lower element
+ * \note
  * 	- Only the top or last element on the ground will be effectively removed if needed
  * 	- Water will be transported AFTER elements have been merged.
  * 	- If WATER_LAYER is set with soil, make sure that you keep a potential wet water layer over soil or ice
  * 	- Reset ground surface temperature if no snow is left and there is no soil
- * @param *Xdata
- * @param *Sdata
+ *
+ * @param *Xdata SnowStation data
+ * @param *Sdata surface fluxes data
+ * @param VapourTransport set to true if using vapour transport (in this case some mass might be lost if there is too little pore space)
  */
 void WaterTransport::mergingElements(SnowStation& Xdata, SurfaceFluxes& Sdata, const bool& VapourTransport)
 {
@@ -1209,20 +1222,25 @@ void WaterTransport::transportWater(const CurrentMeteo& Mdata, SnowStation& Xdat
 }
 
 /**
- * @brief The mass transport procedure is called from sn_Snowpack -- AFTER calling
+ * @brief Compute the mass of water that is transported through the layers
+ * @details
+ * The mass transport procedure is called from sn_Snowpack -- AFTER calling
  * the NEWSNOW (sn_SnowFall) or SNOWDRIFT (sn_SnowDrift) modules but BEFORE
  * calling the TEMPERATURE (sn_SnowTemperature), PHASECHANGE (pc_PhaseChange)
- * or CREEP (sn_SnowCreep) routines. \n
+ * or CREEP (sn_SnowCreep) routines.
+ *
  * The mass transport routines were inserted at this location since they can set the NEWMESH
- * variable which means the FEM data structures must be reallocated before solving the instationary heat equations(?) \n
+ * variable which means the FEM data structures must be reallocated before solving the instationary heat equations(?)
  * These routines are responsible for MOVING MASS (water) in, out and through the
  * snowpack.  They are subsequently responsible for WATER TRANSPORT and SURFACE
  * SUBLIMATION.  Since surface sublimation does not change the FE data structure
- * it is treated FIRST. \n
+ * it is treated FIRST.
+ *
  * The phase change routines will increment the volumetric water content of the
  * elements, then the WATER TRANSPORT routines will move the excess water from
- * element "e" to element "e-1". \n
- * NOTES:
+ * element "e" to element "e-1".
+ *
+ * \note
  * -#  The water will only be moved if it is above the residual water content
  * -#   The water will only be moved if there is enough VOID SPACE in the element
  *      receiving the water
@@ -1232,7 +1250,8 @@ void WaterTransport::transportWater(const CurrentMeteo& Mdata, SnowStation& Xdat
  *      of the MICRO-properties of the snow.  This is simply a few lines of code. \n
  *      This was done on 3 Dec 2006 -> ElementData::snowResidualWaterContent().
  * -#   IMPORTANT: the top surface element can be removed if the VOLUMETRIC ICE
- *      content is 0; that is, when the element contains only water and voids. \n
+ *      content is 0; that is, when the element contains only water and voids.
+ *
  * The routines were changed dramatically by Perry on June 3rd 1998 after Perry
  * and Michael worked the entirity of June 2nd together.  We were running
  * the model operationally in Davos and discovered that the code was bombing
