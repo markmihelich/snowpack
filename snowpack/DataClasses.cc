@@ -2134,6 +2134,47 @@ void SnowStation::compSoilInternalEnergyChange(const double& sn_dt)
 }
 
 /**
+ * @brief Extracts a weighted average of a snow bulk property from the top down to a given depth.
+ * @details
+ *   - The average is computed over the topmost snow elements, weighted by their respective thickness.
+ *   - If the soil is encountered before reaching the prescribed depth, the average is computed only for the snow elements above the soil.
+ *   - If the total snow thickness is less than the prescribed depth, the average is computed over the entire snowpack.
+ *   - To average over the entire snowpack, use a very large `averagingDepth` (e.g., 100 m).
+ *
+ *   The lambda function specifies which property of `ElementData` to extract. For example, to compute the average density:
+ *   @code
+ *   const double bulkDensity = averageFromTop(100., [](const ElementData& e) { return e.Rho; });
+ *   @endcode
+ *
+ * @param[in] averagingDepth Depth from the top (in meters) over which the average is computed. Must be >= 0.
+ * @param[in] Elementproperty Lambda function defining the property to extract from `ElementData`.
+ * @return The weighted average of the specified property over the given depth (or the entire snowpack if the depth exceeds the snow thickness).
+ * @throws mio::InvalidArgumentException if `averagingDepth` is negative.
+ */
+double SnowStation::averageFromTop(const double& averagingDepth, const std::function<double(const ElementData&)>& Elementproperty)
+{
+	if (averagingDepth <= 0.)
+	    throw mio::InvalidArgumentException("Averaging depth must be >= 0", AT);
+
+	double cumulativeDepth = 0.0;
+	double sum = 0.0;
+
+	// Iterate from the top down, stopping at soil or the end of the snowpack
+	for (size_t ii = Edata.size(); ii-- > 0 && ii > SoilNode; ) {
+		const auto& elem = Edata[ii];
+		// Use only the fraction of the element needed to reach the prescribed depth
+		const double weight = (cumulativeDepth + elem.L >= averagingDepth)
+		                      ? averagingDepth - cumulativeDepth
+		                      : elem.L;
+		sum += weight * Elementproperty(elem);
+		cumulativeDepth += elem.L;
+	}
+
+	// Return the weighted average: we know that the sum of the weights = averagingDepth (by design)
+	return sum / averagingDepth;
+}
+
+/**
  * @brief Computes the liquid water index defined as the ratio of total liquid water content (in mm w.e.) to calculated snow depth (in mm) divided by 0.03. Unit: (1)
  */
 double SnowStation::getLiquidWaterIndex() const
