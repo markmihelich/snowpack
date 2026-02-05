@@ -1487,7 +1487,9 @@ void ReSolver1d::SolveRichardsEquation(SnowStation& Xdata, SurfaceFluxes& Sdata,
 								s[i]=tmp;					//Reset source/sink term to original value
 								solver_result=-1;				//Trigger rewind
 							} else {
-								std::cout << "[W] [" << date.toString(mio::Date::ISO) << "] ReSolver1d.cc: for layer " << i << ", prescribed source/sink term could not be applied with dt=" << dt << ". Term reduced from " << tmp << " to " << s[i] << ".\n";
+								std::ostringstream oss;
+								oss << "from " << std::setprecision(8) << std::defaultfloat << tmp << " to " << s[i];
+								std::cout << "[W] [" << date.toString(mio::Date::ISO) << "] ReSolver1d.cc: for layer " << i << ", prescribed source/sink term could not be applied with dt=" << dt << ". Term reduced "<< oss.str() << ".\n";
 							}
 						}
 					}
