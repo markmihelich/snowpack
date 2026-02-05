@@ -3743,3 +3743,79 @@ const std::string LayerData::toString() const
 	os << "</LayerData>\n";
 	return os.str();
 }
+
+
+Slope::Slope(const mio::Config& cfg)
+       : prevailing_wind_dir(0.), nSlopes(0), mainStation(0), sector(0),
+         first(1), luv(0), lee(0),
+         north(false), south(false),
+         snow_erosion(false), mainStationDriftIndex(false),
+         snow_redistribution(false), luvDriftIndex(false),
+         sector_width(0)
+{
+	cfg.getValue("NUMBER_SLOPES", "SnowpackAdvanced", nSlopes);
+	cfg.getValue("SNOW_EROSION", "SnowpackAdvanced", snow_erosion);
+	stringstream ss;
+	ss << nSlopes;
+	cfg.getValue("SNOW_REDISTRIBUTION", "SnowpackAdvanced", snow_redistribution);
+	if (snow_redistribution && !(nSlopes > 1 && nSlopes % 2 == 1))
+		throw mio::IOException("Please set NUMBER_SLOPES to 3, 5, 7, or 9 with SNOW_REDISTRIBUTION set! (nSlopes="+ss.str()+")", AT);
+	cfg.getValue("PREVAILING_WIND_DIR", "SnowpackAdvanced", prevailing_wind_dir, mio::IOUtils::nothrow);
+	sector_width = 360. / static_cast<double>(std::max((unsigned)1, nSlopes-1));
+}
+
+/**
+ * @brief Determine either direction of blowing wind or slope exposition.
+ * NOTE that station slope.first always corresponds to the prevailing wind direction
+ * @param dir_or_expo direction of wind or exposition
+ **/
+unsigned int Slope::getSectorDir(const double& dir_or_expo) const
+{
+	double dir = dir_or_expo;
+	if (dir > 360.) dir -= 360.;
+	else if (dir < 0.) dir += 360.;
+	const unsigned int sectorDir = (unsigned int)((floor((dir + 0.5*sector_width)/sector_width)) + 1);
+	if (sectorDir >= nSlopes) return 1;
+	else return sectorDir;
+}
+
+/**
+ * @brief Set slope variables
+ * @param slope_sequence computation sequence for slopes
+ * @param vecXdata
+ * @param wind_dir direction of wind
+ **/
+void Slope::setSlope(const unsigned int slope_sequence, vector<SnowStation>& vecXdata, double& wind_dir)
+{
+	mainStationDriftIndex = false;
+	luvDriftIndex = false;
+	switch (slope_sequence) {
+	case 0:
+		for (size_t kk=0; kk<nSlopes; kk++) {
+			vecXdata[kk].windward = false;
+			vecXdata[kk].rho_hn   = 0.;
+			vecXdata[kk].hn       = 0.;
+		}
+		if (nSlopes > 1) {
+			luv = getSectorDir(wind_dir - prevailing_wind_dir);
+			vecXdata[luv].windward = true;
+			lee = (luv + nSlopes/2) % (nSlopes-1);
+			if (lee == 0) lee = nSlopes - 1;
+		} else {
+			//requesting slope 0 of 0 expositions
+			luv = lee = 0;
+		}
+		sector = mainStation;
+		mainStationDriftIndex = ((nSlopes == 1));
+		break;
+	case 1:
+		sector = luv;
+		luvDriftIndex = true;
+		break;
+	default:
+		sector++;
+		if (sector == nSlopes) sector = 1;
+	}
+	north = (vecXdata[sector].meta.getSlopeAngle() > 0. && vecXdata[sector].meta.getAzimuth() == 0.);
+	south = (vecXdata[sector].meta.getSlopeAngle() > 0. && vecXdata[sector].meta.getAzimuth() == 180.);
+}

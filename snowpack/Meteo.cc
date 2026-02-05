@@ -38,29 +38,27 @@ using namespace mio;
 ************************************************************/
 
 Meteo::Meteo(const SnowpackConfig& cfg)
-       : canopy(cfg), dataGenerator(nullptr), roughness_length(0.), height_of_wind_value(0.),
-         variant(), stability(MO_HOLTSLAG), research_mode(false), useCanopyModel(false)
+       : canopy(cfg), dataGenerator(nullptr), 
+         roughness_length(cfg.get("ROUGHNESS_LENGTH", "Snowpack")), height_of_wind_value(cfg.get("HEIGHT_OF_WIND_VALUE", "Snowpack")),
+         thresh_rain(cfg.get("THRESH_RAIN", "SnowpackAdvanced")), wind_scaling_factor(cfg.get("WIND_SCALING_FACTOR", "SnowpackAdvanced")),
+         variant(), sw_mode(), stability(MO_HOLTSLAG), research_mode(cfg.get("RESEARCH", "SnowpackAdvanced")), useCanopyModel(cfg.get("CANOPY", "Snowpack")),
+         enforce_snow_height(cfg.get("ENFORCE_MEASURED_SNOW_HEIGHTS", "Snowpack")), advective_heat(cfg.get("ADVECTIVE_HEAT", "SnowpackAdvanced")), soil_flux(false), force_sw_mode(cfg.get("FORCE_SW_MODE", "SnowpackAdvanced"))
 {
 	const std::string stability_model = cfg.get("ATMOSPHERIC_STABILITY", "Snowpack");
 	stability = getStability(stability_model);
 	
 	cfg.getValue("VARIANT", "SnowpackAdvanced", variant);
-
-	//Initial estimate of the roughness length for the site; will be adjusted iteratively, default value and operational mode: 0.002 m
-	cfg.getValue("ROUGHNESS_LENGTH", "Snowpack", roughness_length);
-
-	//Defines whether the canopy model is used. OUT_CANOPY must also be set to dump canopy parameters to file; see Constants_local.h
-	cfg.getValue("CANOPY", "Snowpack", useCanopyModel);
-
-	//Define the heights of the meteo measurements above ground (m). Required for surface energy exchange computation and for drifting and blowing snow.
-	cfg.getValue("HEIGHT_OF_WIND_VALUE", "Snowpack", height_of_wind_value);
-
-	cfg.getValue("RESEARCH", "SnowpackAdvanced", research_mode);
+	cfg.getValue("SW_MODE", "Snowpack", sw_mode);
+	
+	const bool useSoilLayers = cfg.get("SNP_SOIL", "Snowpack");
+	soil_flux = (useSoilLayers || variant == "SEAICE") ? cfg.get("SOIL_FLUX", "Snowpack") : false;
 }
 
 Meteo::Meteo(const Meteo& mt)
        : canopy(mt.canopy), dataGenerator(nullptr), roughness_length(mt.roughness_length), height_of_wind_value(mt.height_of_wind_value),
-         variant(mt.variant), stability(mt.stability), research_mode(mt.research_mode), useCanopyModel(mt.useCanopyModel) {}
+         thresh_rain(mt.thresh_rain), wind_scaling_factor(mt.wind_scaling_factor), 
+         variant(mt.variant), sw_mode(mt.sw_mode), stability(mt.stability), research_mode(mt.research_mode), useCanopyModel(mt.useCanopyModel),
+         enforce_snow_height(mt.enforce_snow_height), advective_heat(mt.advective_heat), soil_flux(mt.soil_flux), force_sw_mode(mt.force_sw_mode) {}
 
 Meteo& Meteo::operator=(const Meteo& mt)
 {
@@ -68,10 +66,17 @@ Meteo& Meteo::operator=(const Meteo& mt)
 	dataGenerator = nullptr;
 	roughness_length = mt.roughness_length;
 	height_of_wind_value = mt.height_of_wind_value;
+	thresh_rain = mt.thresh_rain;
+	wind_scaling_factor = mt.wind_scaling_factor; 
 	variant = mt.variant;
+	sw_mode = mt.sw_mode;
 	stability = mt.stability;
 	research_mode = mt.research_mode;
 	useCanopyModel = mt.useCanopyModel;
+	enforce_snow_height = mt.enforce_snow_height;
+	advective_heat = mt.advective_heat;
+	soil_flux = mt.soil_flux;
+	force_sw_mode = mt.force_sw_mode;
 
 	return *this;
 }
@@ -394,9 +399,6 @@ void Meteo::compMeteo(CurrentMeteo &Mdata, SnowStation &Xdata, const bool runCan
 
 void Meteo::compRadiation(const SnowStation &station, mio::SunObject &sun, SnowpackConfig &cfg, CurrentMeteo &Mdata)
 {
-	const std::string sw_mode = cfg.get("SW_MODE", "Snowpack");
-	const bool force_sw_mode = cfg.get("FORCE_SW_MODE", "SnowpackAdvanced"); //Adjust for correct radiation input if ground is effectively bare. It HAS to be set to true in operational mode.
-	const bool enforce_hs = cfg.get("ENFORCE_MEASURED_SNOW_HEIGHTS", "Snowpack");
 	const double iswr_ref = (sw_mode == "REFLECTED") ?  Mdata.rswr/station.Albedo : Mdata.iswr;
 
 	sun.calculateRadiation(Mdata.ta, Mdata.rh, station.Albedo);
@@ -429,7 +431,7 @@ void Meteo::compRadiation(const SnowStation &station, mio::SunObject &sun, Snowp
 		// if we find this is such a situation, we set iswr to the potential radiation.
 		// Such a correction is only needed for flat field, the others will inherit it
 		// What snow depth should be used?
-		const bool use_hs_meas = enforce_hs && (station.meta.getSlopeAngle() < Constants::min_slope_angle);
+		const bool use_hs_meas = enforce_snow_height && (station.meta.getSlopeAngle() < Constants::min_slope_angle);
 		const double hs = (use_hs_meas)? station.mH - station.Ground : station.cH - station.Ground;
 		const double iswr_factor = Mdata.rswr / (dir_h+diff+Constants::eps); //avoiding "0/0"
 
@@ -442,6 +444,7 @@ void Meteo::compRadiation(const SnowStation &station, mio::SunObject &sun, Snowp
 			else
 				Mdata.rswr = 0.;
 			cfg.addKey("SW_MODE", "Snowpack", "BOTH");  // as both Mdata.iswr and Mdata.rswr were reset
+			sw_mode = "BOTH"; // as both Mdata.iswr and Mdata.rswr were reset
 		}
 	}
 	
@@ -490,3 +493,343 @@ void Meteo::radiationOnSlope(const SnowStation &sector, const mio::SunObject &su
 	surfFluxes.sw_dir  += dir_slope;
 	surfFluxes.sw_diff += Mdata.diff;
 }
+
+void Meteo::editMeteoData(mio::MeteoData& md)
+{ //HACK: these should be handled by DataGenerators
+	if (md(MeteoData::PSUM_PH)==IOUtils::nodata) {
+		const double ta = md(MeteoData::TA);
+		if (ta!=IOUtils::nodata)
+			md(MeteoData::PSUM_PH) = (ta>=IOUtils::C_TO_K(thresh_rain))? 1. : 0.; //fallback: simple temp threshold
+	}
+
+	//Add the atmospheric emissivity as a parameter
+	if (!md.param_exists("EA")) {
+		md.addParameter("EA");
+		md("EA") = SnLaws::AirEmissivity(md, variant);
+	}
+	// Snow stations without separate wind station use their own wind for local drifting and blowing snow
+	if (!md.param_exists("VW_DRIFT")) md.addParameter("VW_DRIFT");
+	if (md("VW_DRIFT") == mio::IOUtils::nodata)
+		md("VW_DRIFT") = md(MeteoData::VW);
+	if (!md.param_exists("DW_DRIFT")) md.addParameter("DW_DRIFT");
+	if (md("DW_DRIFT") == mio::IOUtils::nodata)
+		md("DW_DRIFT") = md(MeteoData::DW);
+}
+
+// Return true if snowpack can compute the next timestep, else false
+bool Meteo::validMeteoData(const mio::MeteoData& md, const std::string& StationName, const unsigned int& nslopes)
+{
+	bool miss_ta=false, miss_tsg=false, miss_rh=false, miss_precip=false, miss_splitting=false, miss_hs=false;
+	bool miss_rad=false, miss_ea=false, miss_wind=false, miss_drift=false, miss_adv=false;
+
+	if (md(MeteoData::TA) == mio::IOUtils::nodata)
+		miss_ta=true;
+	if (soil_flux==false && md(MeteoData::TSG) == mio::IOUtils::nodata)
+		miss_tsg=true;
+	if (md(MeteoData::RH) == mio::IOUtils::nodata)
+		miss_rh=true;
+	if ((variant != "ANTARCTICA")
+	        && ((md(MeteoData::ISWR) == mio::IOUtils::nodata) && (md(MeteoData::RSWR) == mio::IOUtils::nodata))) {
+		if (md.param_exists("NET_SW") && md("NET_SW")!=mio::IOUtils::nodata) miss_rad=false; //net shortwave must be called NET_SW
+		else miss_rad=true;
+	}
+	if (enforce_snow_height && (md(MeteoData::HS) == mio::IOUtils::nodata))
+		miss_hs=true;
+	if (!enforce_snow_height && (md(MeteoData::PSUM) == mio::IOUtils::nodata) )
+		miss_precip=true;
+	if (!enforce_snow_height && (md(MeteoData::PSUM_PH) == mio::IOUtils::nodata) )
+		miss_splitting=true;
+	if (md("EA") == mio::IOUtils::nodata)
+		miss_ea=true;
+	if (md(MeteoData::VW) ==mio::IOUtils::nodata)
+		miss_wind=true;
+	if (nslopes>1 && (md("DW_DRIFT")==mio::IOUtils::nodata || md("VW_DRIFT")==mio::IOUtils::nodata))
+		miss_drift=true;
+	if (advective_heat && md("ADV_HEAT")==mio::IOUtils::nodata)
+		miss_adv=true;
+
+	if (miss_ta || miss_tsg || miss_rh || miss_rad || miss_precip || miss_splitting || miss_hs || miss_ea || miss_wind || miss_drift || miss_adv) {
+		mio::Date now;
+		now.setFromSys();
+		std::cerr << "[E] [" << now.toString(mio::Date::ISO) << "] ";
+		std::cerr << StationName << " missing { ";
+		if (miss_ta) std::cerr << "TA ";
+		if (miss_tsg) std::cerr << "TSG ";
+		if (miss_rh) std::cerr << "RH ";
+		if (miss_rad) std::cerr << "sw_radiation ";
+		if (miss_hs) std::cerr << "HS ";
+		if (miss_precip) std::cerr << "precipitation ";
+		if (miss_splitting) std::cerr << "precip_splitting ";
+		if (miss_ea) std::cerr << "lw_radiation ";
+		if (miss_wind) std::cerr << "VW ";
+		if (miss_drift) std::cerr << "drift ";
+		if (miss_adv) std::cerr << "adv_heat ";
+		std::cerr << "} on " << md.date.toString(mio::Date::ISO) << "\n";
+		return false;
+	}
+	return true;
+}
+
+void Meteo::copyMeteoData(const mio::MeteoData& md, CurrentMeteo& Mdata,
+                   const double& prevailing_wind_dir, bool &iswr_is_net)
+{
+	Mdata.date   = Date::rnd(md.date, 1);
+	Mdata.ta     = md(MeteoData::TA);
+	Mdata.rh     = md(MeteoData::RH);
+	if (md.param_exists("RH_AVG"))
+		Mdata.rh_avg = md("RH_AVG");
+	Mdata.vw     = md(MeteoData::VW);
+	Mdata.dw     = md(MeteoData::DW);
+	Mdata.vw_max = md(MeteoData::VW_MAX);
+	if (md.param_exists("VW_AVG"))
+		Mdata.vw_avg = md("VW_AVG");
+
+	Mdata.vw_drift = md("VW_DRIFT");
+	if (Mdata.vw_drift != mio::IOUtils::nodata) Mdata.vw_drift *= wind_scaling_factor;
+	Mdata.dw_drift = md("DW_DRIFT");
+	if (Mdata.dw_drift == mio::IOUtils::nodata) Mdata.dw_drift = prevailing_wind_dir;
+
+	Mdata.iswr   = md(MeteoData::ISWR);
+	Mdata.rswr   = md(MeteoData::RSWR);
+
+	//if ea was parametrized in SnLaws::AirEmissivity without either TAU_CLD or ISWR, it is of bad quality
+	Mdata.ea  = md("EA");
+	if (md(MeteoData::ILWR)!=IOUtils::nodata || md(MeteoData::TAU_CLD)!=IOUtils::nodata || md(MeteoData::ISWR)!=IOUtils::nodata) {
+		Mdata.poor_ea = false;
+	} else {
+		Mdata.poor_ea = true;
+	}
+
+	if (md.param_exists("NET_LW"))
+		Mdata.lw_net = md("NET_LW");
+	else
+		Mdata.lw_net = IOUtils::nodata;
+	Mdata.tss = md(MeteoData::TSS);
+	if (md.param_exists("TSS_A12H") && (md("TSS_A12H") != mio::IOUtils::nodata))
+		Mdata.tss_a12h = md("TSS_A12H");
+	else
+		Mdata.tss_a12h = Constants::undefined;
+	if (md.param_exists("TSS_A24H") && (md("TSS_A24H") != mio::IOUtils::nodata))
+		Mdata.tss_a24h = md("TSS_A24H");
+	else
+		Mdata.tss_a24h = Constants::undefined;
+	Mdata.ts0 = md(MeteoData::TSG);
+
+	Mdata.psum_ph = md(MeteoData::PSUM_PH);
+	Mdata.psum = md(MeteoData::PSUM);
+	if (md.param_exists("PSUM_TECH"))
+		Mdata.psum_tech = md("PSUM_TECH");
+	else
+		Mdata.psum_tech = Constants::undefined;
+
+	Mdata.hs = md(MeteoData::HS);
+	if (md.param_exists("HS_A3H") && (md("HS_A3H") != mio::IOUtils::nodata))
+		Mdata.hs_a3h = md("HS_A3H");
+	else
+		Mdata.hs_a3h = Constants::undefined;
+
+	// Add measured new snow density if available
+	if (md.param_exists("RHO_HN"))
+		Mdata.rho_hn = md("RHO_HN");
+
+	// Add geo_heat if available
+	if(md.param_exists("GEO_HEAT"))
+		Mdata.geo_heat = md("GEO_HEAT");
+	else
+		Mdata.geo_heat = mio::IOUtils::nodata;
+
+	// Add advective heat (for permafrost) if available
+	if (md.param_exists("ADV_HEAT"))
+		Mdata.adv_heat = md("ADV_HEAT");
+
+	// Temporarly copy Net_SW to iswr, the real iswr/rswr will be computed in setShortWave()
+	if (md.param_exists("NET_SW")) {
+		Mdata.iswr = md("NET_SW");
+		iswr_is_net = true;
+	}
+}
+
+double Meteo::getHS_last3hours(mio::IOManager &io, const mio::Date& current_date)
+{
+	std::vector<mio::MeteoData> MyMeteol3h;
+
+	try {
+		io.getMeteoData(current_date - 3.0/24.0, MyMeteol3h);  // meteo data with 3 h (left) lag
+	} catch (...) {
+		std::cerr << "[E] failed to read meteo data with 3 hours (left) lag\n";
+		throw;
+	}
+
+	if (MyMeteol3h[0].param_exists("HS_A3H") && (MyMeteol3h[0]("HS_A3H") != mio::IOUtils::nodata))
+		return MyMeteol3h[0]("HS_A3H");
+	else
+		return Constants::undefined;
+}
+
+/**
+ * @brief Make sure that both short wave fluxes get at least a "realistic" value but measured albedo only if both fluxes are measured
+ * @note To be done only for flat field or single slope station
+ * @param Mdata
+ * @param Xdata
+ * @param slope
+ */
+void Meteo::setShortWave(CurrentMeteo& Mdata, const SnowStation& Xdata, const bool& iswr_is_net)
+{
+	if ((Mdata.iswr > 5.) && (Mdata.rswr > 3.) && !iswr_is_net)
+		Mdata.mAlbedo = Mdata.rswr / Mdata.iswr;
+	else
+		Mdata.mAlbedo = Constants::undefined;
+
+	if (iswr_is_net) {
+		const double netSW = Mdata.iswr;
+		if(netSW==0.) { //this should only happen at night
+			Mdata.iswr = 0.;
+			Mdata.rswr = 0.;
+			return;
+		}
+		const double cAlbedo = Xdata.Albedo;
+		Mdata.iswr = netSW / (1. - cAlbedo);
+		Mdata.rswr = netSW / (1./cAlbedo - 1.);
+		return;
+	}
+
+	if (Mdata.iswr == mio::IOUtils::nodata)
+		Mdata.iswr = Mdata.rswr / Xdata.Albedo;
+	if (Mdata.rswr == mio::IOUtils::nodata)
+		Mdata.rswr = Mdata.iswr * Xdata.Albedo;
+}
+
+//for a given config (that can be altered) and original meteo data, prepare the snowpack data structures
+//This means that all tweaking of config MUST be reflected in the config object
+void Meteo::dataForCurrentTimeStep(CurrentMeteo& Mdata, SurfaceFluxes& surfFluxes, std::vector<SnowStation>& vecXdata,
+                            const Slope& slope, SnowpackConfig& cfg,
+                            SunObject &sun,
+                            double& precip, const double& lw_in, const double hs_a3hl6,
+                            double& tot_mass_in,
+                            const bool& iswr_is_net, Meteo &meteo)
+{
+	SnowStation &currentSector = vecXdata[slope.sector]; //alias: the current station
+	const bool isMainStation = (slope.sector == slope.mainStation);
+	const bool perp_to_slope = cfg.get("PERP_TO_SLOPE", "SnowpackAdvanced");
+	if (Mdata.tss == mio::IOUtils::nodata) {
+		cfg.addKey("MEAS_TSS", "Snowpack", "false");
+	}
+
+	// Reset Surface and Canopy Data to zero if you seek current values
+	const bool avgsum_time_series = cfg.get("AVGSUM_TIME_SERIES", "Output");
+	if (!avgsum_time_series) {
+		const bool cumsum_mass = cfg.get("CUMSUM_MASS", "Output");
+		surfFluxes.reset(cumsum_mass);
+		if (useCanopyModel)
+			currentSector.Cdata.reset(cumsum_mass);
+		if(!cumsum_mass) {
+			for(auto& station:vecXdata) {
+				station.reset_water_fluxes();
+			}
+		}
+		const bool mass_balance = cfg.get("MASS_BALANCE", "SnowpackAdvanced");
+		if (mass_balance) {
+			// Do an initial mass balance check
+			if (!massBalanceCheck(currentSector, surfFluxes, tot_mass_in))
+				prn_msg(__FILE__, __LINE__, "msg+", Mdata.date, "Mass error during initial check!");
+		}
+	}
+	// Reset surfFluxes.drift and surfFluxes.mass[MS_WIND] anyway since you use these to transport eroded snow
+	surfFluxes.drift = 0.;
+	surfFluxes.mass[SurfaceFluxes::MS_WIND] = 0.;
+
+	if (isMainStation) {
+		// Check for growing grass
+		if (!meteo.compHSrate(Mdata, currentSector, hs_a3hl6))
+			cfg.addKey("DETECT_GRASS", "SnowpackAdvanced", "false");
+
+		// Set iswr/rswr and measured albedo
+		setShortWave(Mdata, currentSector, iswr_is_net);
+		meteo.compRadiation(currentSector, sun, cfg, Mdata);
+	} else { // Virtual slope
+		cfg.addKey("CHANGE_BC", "Snowpack", "false");
+		cfg.addKey("MEAS_TSS", "Snowpack", "false");
+		Mdata.tss = Constants::undefined;
+		Mdata.lw_net = Constants::undefined;
+		cfg.addKey("ENFORCE_MEASURED_SNOW_HEIGHTS", "Snowpack", "true");
+		enforce_snow_height = true;
+		cfg.addKey("DETECT_GRASS", "SnowpackAdvanced", "false");
+	}
+
+	// Project irradiance on slope; take care of measured snow depth and/or precipitations too
+	// HACK: //Call compRadiation before using sw_mode, since it could be reset in compRadiation!
+	if (!perp_to_slope) {
+		meteo.radiationOnSlope(currentSector, sun, Mdata, surfFluxes);
+		if ( ((sw_mode == "REFLECTED") || (sw_mode == "BOTH"))
+			&& (currentSector.meta.getSlopeAngle() > Constants::min_slope_angle)) { // Do not trust blindly measured RSWR on slopes
+			cfg.addKey("SW_MODE", "Snowpack", "INCOMING"); // as Mdata.iswr is the sum of dir_slope and diff
+			sw_mode = "INCOMING";
+		}
+		if (Mdata.psum != mio::IOUtils::nodata) {
+			meteo.projectPrecipitations(currentSector.meta.getSlopeAngle(), Mdata.psum, Mdata.hs);
+		}
+	}
+
+	// Check if ILWR can be derived from NET_LW and TSS
+	if (Mdata.lw_net != mio::IOUtils::nodata && Mdata.tss != mio::IOUtils::nodata) {
+		const double emmisivity = (vecXdata[slope.mainStation].getNumberOfElements() > vecXdata[slope.mainStation].SoilNode) ? Constants::emissivity_snow : vecXdata[slope.mainStation].SoilEmissivity;
+		const double ilwr = Mdata.lw_net + emmisivity * Constants::stefan_boltzmann * Optim::pow4(Mdata.tss);
+		Mdata.lw_net = IOUtils::nodata;
+		Mdata.ea = SnLaws::AirEmissivity(ilwr, Mdata.ta, variant);
+	}
+
+	bool adjust_height_of_wind_value;
+	cfg.getValue("ADJUST_HEIGHT_OF_WIND_VALUE", "SnowpackAdvanced", adjust_height_of_wind_value);
+	// Find the Wind Profile Parameters, w/ or w/o canopy; take care of canopy
+	meteo.compMeteo(Mdata, currentSector, true, adjust_height_of_wind_value);
+
+	if (isMainStation) {
+		// Update precipitation memory of main station
+		if (Mdata.psum != mio::IOUtils::nodata) {
+			precip += Mdata.psum;
+		}
+
+		if (Mdata.hs != mio::IOUtils::nodata) {
+			currentSector.mH = Mdata.hs + currentSector.Ground;
+		}
+	} else { // Virtual slope
+		currentSector.mH = Constants::undefined;
+
+		// A) Compute depth of snowfall (hn*) and new snow density (rho_hn*)
+		double hn_slope = 0., rho_hn_slope = SnLaws::min_hn_density;
+		if (vecXdata[slope.mainStation].hn > 0.) {
+			// Assign new snow depth and density from station field (usually flat)
+			hn_slope = vecXdata[slope.mainStation].hn * currentSector.cos_sl;
+			rho_hn_slope = vecXdata[slope.mainStation].rho_hn;
+		}
+		/*
+		 * Snow redistribution on slopes: Add windward eroded snow to lee slope
+		 * These are very important lines: Note that deposition is treated here (lee)
+		 * while erosion is treated in SnowDrift.c (windward).
+		*/
+		if (slope.snow_redistribution && (slope.sector == slope.lee)) {
+			// If it is not snowing, use surface snow density on windward slope
+			if (!(hn_slope > 0.)) {
+				rho_hn_slope = vecXdata[slope.luv].rho_hn;
+			}
+			// Add eroded mass from windward slope
+			if (rho_hn_slope != 0.) {
+				hn_slope += vecXdata[slope.luv].ErosionMass / rho_hn_slope;
+			}
+			vecXdata[slope.luv].ErosionMass = 0.;
+		}
+		// Update depth of snowfall on slopes.
+		// This may include contributions from drifting snow eroded on the windward (luv) slope.
+		if ((hn_slope > 0.) && (vecXdata[slope.mainStation].cH > 0.01)) {
+			currentSector.hn = hn_slope;
+			currentSector.rho_hn = rho_hn_slope;
+		}
+
+		// B) Check whether to use incoming longwave as estimated from station field
+		const bool meas_incoming_longwave = cfg.get("MEAS_INCOMING_LONGWAVE", "SnowpackAdvanced");
+		if (!meas_incoming_longwave && lw_in!=IOUtils::nodata) {
+			Mdata.ea = SnLaws::AirEmissivity(lw_in, Mdata.ta, variant, true); // In this case, lw_in is an estimate, and we enforce max limit on ea.
+		}
+	}
+}
+

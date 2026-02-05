@@ -875,4 +875,30 @@ class RunInfo {
 		static std::string getCompilationDate();
 };
 
+/**
+ * @class Slope a C. Fierz class ;-) to handle the multiple expositions in Snowpack standalone
+ */
+class Slope {
+
+	public:
+		Slope(const mio::Config& cfg);
+
+		double prevailing_wind_dir;
+		unsigned int nSlopes;
+		unsigned int mainStation;  ///< main station, flat field or slope
+		unsigned int sector;       ///< main station (0) or current slope sector (1:nSlopes)
+		unsigned int first;        ///< first virtual slope station in computing sequence
+		unsigned int luv;
+		unsigned int lee;
+		bool north, south;
+		bool snow_erosion, mainStationDriftIndex;
+		bool snow_redistribution, luvDriftIndex;
+
+		unsigned int getSectorDir(const double& dir_or_expo) const;
+		void setSlope(const unsigned int slope_sequence, std::vector<SnowStation>& vecXdata, double& wind_dir);
+
+	private:
+		double sector_width;       ///< width of slope sector: 360./std::max((unsigned)1, nSlopes-1) deg
+};
+
 #endif
