@@ -122,6 +122,7 @@ inline void printStartInfo(const SnowpackConfig& cfg, const std::string& name)
 	}
 }
 
+//the dates can not be parsed into a Date object because we don't have an INI file yet, so we don't know the time zone...
 inline void parseCmdLine(int argc, char **argv, string& begin_date_str, string& end_date_str)
 {
 	int longindex=0, opt=-1;
