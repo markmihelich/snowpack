@@ -469,11 +469,12 @@ double forcedErosion(const double hs, SnowStation& Xdata)
  *       snow if there is a consistent under- oder overestimation of settling, respectively.
  *       But since the will of the warning service is law at the SLF, we have no choice
  *       and need to implement this additional terrible non mass-conserving and cheating
- *       feature. But it will make the operational users happy, I hope. \n
+ *       feature. But it will make the operational users happy, I hope.
+ * 
  * Implemented on 2 Feb 2008 (and 7 Mar 2008: back to erosion) by Mathias Bavay
  * and Michi, who should be home with Leo being sick ...
- * @param Mdata
- * @param Xdata
+ * @param Mdata Meteorological forcings
+ * @param Xdata Snow station
  * @param dhs_corr Correction on calculated snow depth (m)
  * @param mass_corr Mass correction (kg m-2)
  * @param prn_check If set to true, output an information message when correcting for a missed erosion event or wrong settling
@@ -565,6 +566,49 @@ void deflateInflate(const CurrentMeteo& Mdata, SnowStation& Xdata, double& dhs_c
 	} else {
 		return;
 	}
+}
+
+/**
+ * @brief Check if deflateInfate should be called
+ * @details This is based on the discrepancy between computed and measured snow height and TimeCountDeltaHS. These discrepancies
+ * are assumed to be due to wrong settling, which in turn is assumed to be due to a wrong estimation of fresh snow mass 
+ * (or settling, but Michi spent many painful days calibrating the settling so it can't be wrong, dixunt Michi and Charles).
+ * 
+ * @param[in] Xdata Snow station, used to read the computed and measured snow height and to read/edit TimeCountDeltaHS, the Time counter tracking erroneous settlement in operational mode
+ * @param[in] sn_dt current Snowpack time step
+ * @return true if deflateInflate() should be called
+ */
+bool needDeflateInflate(SnowStation &Xdata, const double &sn_dt)
+{
+	if (Xdata.mH == IOUtils::nodata) {
+		cerr << "[E] No measured snow height: cannot execute ALLOW_INFLATE!" << endl;
+		throw;
+	}
+	const double cH = Xdata.cH - Xdata.Ground;
+	const double mH = Xdata.mH - Xdata.Ground;
+	// Look for missed erosion or not strong enough settling ...
+	// ... and nastily deep "dips" caused by buggy data ...
+	if (Xdata.TimeCountDeltaHS > -Constants::eps2) {
+		if ((mH + 0.01) < cH) {
+			Xdata.TimeCountDeltaHS += S_TO_D(sn_dt);
+		} else {
+			Xdata.TimeCountDeltaHS = 0.;
+		}
+	}
+	// ... or too strong settling
+	if (Xdata.TimeCountDeltaHS < Constants::eps2) {
+		if ((mH - 0.01) > cH) {
+			Xdata.TimeCountDeltaHS -= S_TO_D(sn_dt);
+		} else {
+			Xdata.TimeCountDeltaHS = 0.;
+		}
+	}
+	// If the error persisted for at least one day => apply correction
+	if (fabs(Xdata.TimeCountDeltaHS) > (1. - 0.05 * S_TO_D(sn_dt))) {
+		return true;
+	}
+	
+	return false;
 }
 
 /**

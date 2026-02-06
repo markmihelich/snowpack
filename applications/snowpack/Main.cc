@@ -397,45 +397,6 @@ inline void printStartInfo(const SnowpackConfig& cfg, const std::string& name)
 	}
 }
 
-/*
-* Snow depth and mass corrections (deflate-inflate):
-*   Monitor snow depth discrepancy assumed to be due to ...
-*   ... wrong settling, which in turn is assumed to be due to a wrong estimation ...
-*   of fresh snow mass because Michi spent many painful days calibrating the settling ...
-*   and therefore it can't be wrong, dixunt Michi and Charles.
-*/
-inline void deflateInflate(SnowStation &Xdata, vector<ProcessDat> &qr_Hdata, const CurrentMeteo &Mdata, const double &sn_dt, const size_t &i_hz, const bool &prn_check)
-{
-	if (Xdata.mH == IOUtils::nodata) {
-		cerr << "[E] No measured snow height: cannot execute ALLOW_INFLATE!" << endl;
-		throw;
-	}
-	const double cH = Xdata.cH - Xdata.Ground;
-	const double mH = Xdata.mH - Xdata.Ground;
-	// Look for missed erosion or not strong enough settling ...
-	// ... and nastily deep "dips" caused by buggy data ...
-	if (Xdata.TimeCountDeltaHS > -Constants::eps2) {
-		if ((mH + 0.01) < cH) {
-			Xdata.TimeCountDeltaHS += S_TO_D(sn_dt);
-		} else {
-			Xdata.TimeCountDeltaHS = 0.;
-		}
-	}
-	// ... or too strong settling
-	if (Xdata.TimeCountDeltaHS < Constants::eps2) {
-		if ((mH - 0.01) > cH) {
-			Xdata.TimeCountDeltaHS -= S_TO_D(sn_dt);
-		} else {
-			Xdata.TimeCountDeltaHS = 0.;
-		}
-	}
-	// If the error persisted for at least one day => apply correction
-	if (fabs(Xdata.TimeCountDeltaHS) > (1. - 0.05 * S_TO_D(sn_dt))) {
-		deflateInflate(Mdata, Xdata, qr_Hdata.at(i_hz).dhs_corr, qr_Hdata.at(i_hz).mass_corr, prn_check);
-		Xdata.TimeCountDeltaHS = 0.;
-	}
-}
-
 // SNOWPACK MAIN **************************************************************
 inline void real_main (int argc, char *argv[])
 {
@@ -732,8 +693,12 @@ inline void real_main (int argc, char *argv[])
 					}
 
 					//check if inflate-deflate is required and perform it if necessary
-					if (enforce_snow_height && allow_inflate)
-						deflateInflate(vecXdata[slope.mainStation], qr_Hdata, Mdata, sn_dt, i_hz, prn_check);
+					if (enforce_snow_height && allow_inflate) {
+						if (needDeflateInflate(vecXdata[slope.mainStation], sn_dt)) {
+							deflateInflate(Mdata, vecXdata[slope.mainStation], qr_Hdata.at(i_hz).dhs_corr, qr_Hdata.at(i_hz).mass_corr, prn_check);
+							vecXdata[slope.mainStation].TimeCountDeltaHS = 0.; //Time counter tracking erroneous settlement in operational mode
+						}
+					}
 
 					if (mn_ctrl.HzDump) { // Save hazard data ...
 						qr_Hdata.at(i_hz).stat_abbrev = vecStationIDs[i_stn];
