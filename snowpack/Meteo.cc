@@ -38,11 +38,21 @@ using namespace mio;
 ************************************************************/
 
 Meteo::Meteo(const SnowpackConfig& cfg)
-       : canopy(cfg), dataGenerator(nullptr), 
-         roughness_length(cfg.get("ROUGHNESS_LENGTH", "Snowpack")), height_of_wind_value(cfg.get("HEIGHT_OF_WIND_VALUE", "Snowpack")),
-         thresh_rain(cfg.get("THRESH_RAIN", "SnowpackAdvanced")), wind_scaling_factor(cfg.get("WIND_SCALING_FACTOR", "SnowpackAdvanced")),
-         variant(), sw_mode(), stability(MO_HOLTSLAG), research_mode(cfg.get("RESEARCH", "SnowpackAdvanced")), useCanopyModel(cfg.get("CANOPY", "Snowpack")),
-         enforce_snow_height(cfg.get("ENFORCE_MEASURED_SNOW_HEIGHTS", "Snowpack")), advective_heat(cfg.get("ADVECTIVE_HEAT", "SnowpackAdvanced")), soil_flux(false), force_sw_mode(cfg.get("FORCE_SW_MODE", "SnowpackAdvanced"))
+       : canopy(cfg), 
+         dataGenerator(nullptr),
+         roughness_length(cfg.get("ROUGHNESS_LENGTH", "Snowpack")),
+         height_of_wind_value(cfg.get("HEIGHT_OF_WIND_VALUE", "Snowpack")),
+         thresh_rain(cfg.get("THRESH_RAIN", "SnowpackAdvanced")),
+         wind_scaling_factor(cfg.get("WIND_SCALING_FACTOR", "SnowpackAdvanced")),
+         variant(),
+         sw_mode(),
+         stability(MO_HOLTSLAG),
+         research_mode(cfg.get("RESEARCH", "SnowpackAdvanced")),
+         useCanopyModel(cfg.get("CANOPY", "Snowpack")),
+         enforce_snow_height(cfg.get("ENFORCE_MEASURED_SNOW_HEIGHTS", "Snowpack")),
+         advective_heat(cfg.get("ADVECTIVE_HEAT", "SnowpackAdvanced")),
+         soil_flux(false),
+         force_sw_mode(cfg.get("FORCE_SW_MODE", "SnowpackAdvanced"))
 {
 	const std::string stability_model = cfg.get("ATMOSPHERIC_STABILITY", "Snowpack");
 	stability = getStability(stability_model);
@@ -55,41 +65,55 @@ Meteo::Meteo(const SnowpackConfig& cfg)
 }
 
 Meteo::Meteo(const Meteo& mt)
-       : canopy(mt.canopy), dataGenerator(nullptr), roughness_length(mt.roughness_length), height_of_wind_value(mt.height_of_wind_value),
-         thresh_rain(mt.thresh_rain), wind_scaling_factor(mt.wind_scaling_factor), 
-         variant(mt.variant), sw_mode(mt.sw_mode), stability(mt.stability), research_mode(mt.research_mode), useCanopyModel(mt.useCanopyModel),
-         enforce_snow_height(mt.enforce_snow_height), advective_heat(mt.advective_heat), soil_flux(mt.soil_flux), force_sw_mode(mt.force_sw_mode) {}
+       : canopy(mt.canopy),
+       dataGenerator(nullptr),
+       roughness_length(mt.roughness_length),
+       height_of_wind_value(mt.height_of_wind_value),
+       thresh_rain(mt.thresh_rain),
+       wind_scaling_factor(mt.wind_scaling_factor),
+       variant(mt.variant),
+       sw_mode(mt.sw_mode),
+       stability(mt.stability),
+       research_mode(mt.research_mode),
+       useCanopyModel(mt.useCanopyModel),
+       enforce_snow_height(mt.enforce_snow_height),
+       advective_heat(mt.advective_heat),
+       soil_flux(mt.soil_flux),
+       force_sw_mode(mt.force_sw_mode)
+{}
 
 Meteo& Meteo::operator=(const Meteo& mt)
 {
-	canopy = mt.canopy;
-	dataGenerator = nullptr;
-	roughness_length = mt.roughness_length;
-	height_of_wind_value = mt.height_of_wind_value;
-	thresh_rain = mt.thresh_rain;
-	wind_scaling_factor = mt.wind_scaling_factor; 
-	variant = mt.variant;
-	sw_mode = mt.sw_mode;
-	stability = mt.stability;
-	research_mode = mt.research_mode;
-	useCanopyModel = mt.useCanopyModel;
-	enforce_snow_height = mt.enforce_snow_height;
-	advective_heat = mt.advective_heat;
-	soil_flux = mt.soil_flux;
-	force_sw_mode = mt.force_sw_mode;
+	if (this != &mt) {
+		canopy = mt.canopy;
+		dataGenerator = nullptr;
+		roughness_length = mt.roughness_length;
+		height_of_wind_value = mt.height_of_wind_value;
+		thresh_rain = mt.thresh_rain;
+		wind_scaling_factor = mt.wind_scaling_factor; 
+		variant = mt.variant;
+		sw_mode = mt.sw_mode;
+		stability = mt.stability;
+		research_mode = mt.research_mode;
+		useCanopyModel = mt.useCanopyModel;
+		enforce_snow_height = mt.enforce_snow_height;
+		advective_heat = mt.advective_heat;
+		soil_flux = mt.soil_flux;
+		force_sw_mode = mt.force_sw_mode;
+	}
 
 	return *this;
 }
 
 Meteo::~Meteo()
 {
-	if (dataGenerator!=nullptr) delete dataGenerator;
+	if (dataGenerator != nullptr) delete dataGenerator;
 }
 
 /**
  * @brief Parse the given string an return the matching atmospheric stability algorithm
- * @param[in] stability_model atmospheric stability model specification
- * @return stability model
+ * @param[in] stability_model Atmospheric stability model specification
+ * @return Stability model
  */
 Meteo::ATM_STABILITY Meteo::getStability(const std::string& stability_model)
 {
@@ -120,8 +144,8 @@ Meteo::ATM_STABILITY Meteo::getStability(const std::string& stability_model)
 }
 
 /**
- * @brief set the atmosphere stability to a given value
- * @param i_stability stability model (see possible values in constructor)
+ * @brief Set the atmospheric stability to a given value
+ * @param i_stability Stability model (see possible values in constructor)
  */
 void Meteo::setStability(const Meteo::ATM_STABILITY& i_stability)
 {
@@ -129,8 +153,8 @@ void Meteo::setStability(const Meteo::ATM_STABILITY& i_stability)
 }
 
 /**
- * @brief get the atmosphere stability
- * @return stability model (see possible values in constructor)
+ * @brief Get the atmospheric stability
+ * @return Stability model (see possible values in constructor)
  */
 Meteo::ATM_STABILITY Meteo::getStability() const
 {
@@ -139,9 +163,9 @@ Meteo::ATM_STABILITY Meteo::getStability() const
 
 /**
  * @brief Projects precipitations and snow height perpendicular to slope
- * @param hs Height of snow (m)
- * @param precips precipitations (kg m-2)
- * @param slope_angle (deg)
+ * @param[in] slope_angle Slope angle in degrees.
+ * @param precips Precipitation in kg/m².
+ * @param hs Snow height in meters.
  */
 void Meteo::projectPrecipitations(const double& slope_angle, double& precips, double& hs)
 {
@@ -150,6 +174,16 @@ void Meteo::projectPrecipitations(const double& slope_angle, double& precips, do
 	if (hs != IOUtils::nodata) hs *= cos_sl;
 }
 
+/**
+ * @brief Richardson stability correction.
+ * @param ta_v Virtual air temperature.
+ * @param t_surf_v Virtual surface temperature.
+ * @param zref Reference height.
+ * @param vw Wind speed.
+ * @param z_ratio Ratio of heights.
+ * @param ustar Friction velocity.
+ * @param psi_s Stability correction for scalars.
+ */
 void Meteo::RichardsonStability(const double& ta_v, const double& t_surf_v, const double& zref, const double& vw, const double& z_ratio, double &ustar, double &psi_s)
 {
 	const double Ri = Constants::g / t_surf_v * (ta_v - t_surf_v) * zref / Optim::pow2(vw);
@@ -172,9 +206,22 @@ void Meteo::RichardsonStability(const double& ta_v, const double& t_surf_v, cons
 	ustar = Constants::karman * vw / (z_ratio - psi_m);
 }
 
+/**
+ * @brief Monin-Obukhov stability correction.
+ * @param use_stability Stability model to use.
+ * @param ta_v Virtual air temperature.
+ * @param t_surf_v Virtual surface temperature.
+ * @param t_surf Surface temperature.
+ * @param zref Reference height.
+ * @param vw Wind speed.
+ * @param z_ratio Ratio of heights.
+ * @param ustar Friction velocity.
+ * @param psi_s Stability correction for scalars.
+ * @param psi_m Stability correction for momentum.
+ */
 void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, const double& t_surf_v, const double& t_surf, const double& zref, const double& vw, const double& z_ratio, double &ustar, double &psi_s, double &psi_m)
 {
-	if (use_stability==NEUTRAL) { //prevent recomputing ustar, for consistency
+	if (use_stability == NEUTRAL) { //prevent recomputing ustar, for consistency
 		psi_m = psi_s = 0.;
 		return;
 	}
@@ -259,8 +306,8 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 /**
  * @brief Atmospheric stability correction for wind values.
  * This makes an iteration to find z0 and ustar at the same time
- * @param Mdata
- * @param Xdata
+ * @param[in] MdataCurrent meteorological data
+ * @param Xdata Snow station data
  * @param adjust_VW_height if set to false, assumes a constant measurement height for wind values (default: true, ie.
  * take into account the snow height decreasing the sensor height above the surface)
  */
@@ -331,8 +378,8 @@ void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const bool& 
 
 /**
  * @brief Compute measured snow depth change rate to detect growing grass (canopy) vs. snowfall on bare ground
- * @param Mdata
- * @param Xdata
+ * @param Mdata Current meteorological data
+ * @param Xdata Snow station data
  * @param hs_a3hl6 snow depth average from t_now - 6 h to t_now - 3 h
  * @return whether grass should be detected
  */
@@ -397,6 +444,13 @@ void Meteo::compMeteo(CurrentMeteo &Mdata, SnowStation &Xdata, const bool runCan
 	}
 }
 
+/**
+ * @brief Compute radiation components (direct, diff, emissivity, sun position)
+ * @param station Snow station data
+ * @param sun Sun object
+ * @param cfg Snowpack configuration
+ * @param Mdata Current meteorological data
+ */
 void Meteo::compRadiation(const SnowStation &station, mio::SunObject &sun, SnowpackConfig &cfg, CurrentMeteo &Mdata)
 {
 	const double iswr_ref = (sw_mode == "REFLECTED") ?  Mdata.rswr/station.Albedo : Mdata.iswr;
@@ -471,6 +525,13 @@ void Meteo::compRadiation(const SnowStation &station, mio::SunObject &sun, Snowp
 	Mdata.elev = elevation*mio::Cst::to_rad;
 }
 
+/**
+ * @brief Projects radiation on slope
+ * @param[in] sector Snow station data
+ * @param[in] sun Sun object
+ * @param Mdata Current meteorological data
+ * @param surfFluxes Surface fluxes
+ */
 void Meteo::radiationOnSlope(const SnowStation &sector, const mio::SunObject &sun, CurrentMeteo &Mdata, SurfaceFluxes &surfFluxes)
 {
 	//diff remains the same as on flat field
@@ -667,11 +728,15 @@ double Meteo::getHS_last3hours(mio::IOManager &io, const mio::Date& current_date
 }
 
 /**
- * @brief Make sure that both short wave fluxes get at least a "realistic" value but measured albedo only if both fluxes are measured
- * @note To be done only for flat field or single slope station
- * @param Mdata
- * @param Xdata
- * @param slope
+ * @brief Make sure that both short wave fluxes get at least a "realistic" value.
+ * @details 
+ * If both iswr and rswr are available and larger than a given threshold, compute the measured albedo. If only
+ * one of iswr/rswr is provided, compute the other one based on Xdata.Albedo. If the provided iswr is
+ * actually a net short wave radiation, compute iswr and rswr based on Xdata.Albedo.
+ * @note This should only be done for flat field or single slope station
+ * @param[in] Mdata Current meteorological forcings
+ * @param[in] Xdata Snow station
+ * @param[in] iswr_is_net If set to true, this means that iswr actually contains net short wave radiation
  */
 void Meteo::setShortWave(CurrentMeteo& Mdata, const SnowStation& Xdata, const bool& iswr_is_net)
 {
