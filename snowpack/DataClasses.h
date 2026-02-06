@@ -876,7 +876,7 @@ class RunInfo {
 };
 
 /**
- * @class Slope a C. Fierz class ;-) to handle the multiple expositions in Snowpack standalone
+ * @brief Slope a C. Fierz class ;-) to handle the multiple expositions in Snowpack standalone
  */
 class Slope {
 

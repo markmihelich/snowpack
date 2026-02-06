@@ -2638,12 +2638,13 @@ void SnowStation::initialize(const SN_SNOWSOIL_DATA& SSdata, const size_t& i_sec
  * @brief Determine flexible maximum element length for combining two elements
  * - Function required for REDUCE_N_ELEMENTS function for "aggressive" combining for layers deeper in the
  *   snowpack, to reduce the number of elements and thus the computational load.
- * @param depth Distance of the element from the snow surface
+ * @param[in] depth Distance of the element from the snow surface
+ * @param[in] comb_thresh_l Element threshold thickness above which no merging will occur
  * @return Maximum element length.
  */
 double SnowStation::flexibleMaxElemLength(const double& depth, const double& comb_thresh_l)
 {
-	static const double upper_limit_length=1.0;
+	static const double upper_limit_length = 1.0;
 	const double calc_length = static_cast<double>( int( int(depth * 100.) / 10) + 1) * comb_thresh_l;
 	return std::min(calc_length, upper_limit_length);
 }
@@ -2716,6 +2717,7 @@ bool SnowStation::combineCondition(const ElementData& Edata0, const ElementData&
 
 /**
  * @brief Split the element provided as first argument.
+ * @param[in] e Element index within the Edata elements vector
  */
 void SnowStation::splitElement(const size_t& e)
 {
