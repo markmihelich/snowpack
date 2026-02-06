@@ -3821,3 +3821,54 @@ void Slope::setSlope(const unsigned int slope_sequence, vector<SnowStation>& vec
 	north = (vecXdata[sector].meta.getSlopeAngle() > 0. && vecXdata[sector].meta.getAzimuth() == 0.);
 	south = (vecXdata[sector].meta.getSlopeAngle() > 0. && vecXdata[sector].meta.getAzimuth() == 180.);
 }
+
+MainControl::MainControl(const SnowpackConfig& cfg) : 
+             tsstart(cfg.get("TS_START", "Output")), 
+             tsdaysbetween(cfg.get("TS_DAYS_BETWEEN", "Output")), 
+             profstart(cfg.get("PROF_START", "Output")), 
+             profdaysbetween(cfg.get("PROF_DAYS_BETWEEN", "Output")), 
+             first_backup(cfg.get("FIRST_BACKUP", "Output", 0.)), 
+             backup_days_between(cfg.get("SNOW_DAYS_BETWEEN", "Output", 400.)), 
+             calculation_step_length(cfg.get("CALCULATION_STEP_LENGTH", "Snowpack")), 
+             sn_dt(M_TO_S(calculation_step_length)),
+             nStep(0), nAvg(), HzStep(0), 
+             TsDump(false), HzDump(false), PrDump(false), XdataDump(false), sdbDump(false), resFirstDump(false) 
+{}
+
+/**
+* @brief Determine which outputs need to be done for the current time step
+* @param step current time integration step
+* @param sno_step current step in the sno files (current sno profile)
+*/
+void MainControl::getOutputControl(const mio::Date& step, const mio::Date& sno_step)
+{
+	const double Dstep = step.getJulian();
+	const double Dsno_step = sno_step.getJulian();
+
+	if (resFirstDump) {
+		HzDump = false;
+		TsDump = true;
+		PrDump = true;
+		resFirstDump = false;
+	} else {
+		// Hazard data, every half-hour
+		HzDump = booleanTime(Dstep, 0.5/24., 0.0, calculation_step_length);
+		// Time series (*.met)
+		TsDump = booleanTime(Dstep, tsdaysbetween, ((tsstart > 0.) ? (tsstart + Dsno_step) : (0.)), calculation_step_length);
+		// Profile (*.pro)
+		PrDump = booleanTime(Dstep, profdaysbetween, ((profstart > 0.) ? (profstart + Dsno_step) : (0.)), calculation_step_length);
+	}
+
+	// Additional Xdata backup (*.<JulianDate>sno)
+	const double bool_start = Dsno_step + first_backup;
+	XdataDump = booleanTime(Dstep, backup_days_between, bool_start, calculation_step_length);
+}
+
+/**
+* @brief Reset all fields not read from the config file to zero or false
+*/
+void MainControl::reset()
+{
+	nStep=0; nAvg=0; HzStep=0;
+	TsDump = false; HzDump = false; PrDump = false; XdataDump = false; sdbDump = false; resFirstDump = false;
+}

@@ -17,6 +17,7 @@
     You should have received a copy of the GNU General Public License
     along with Snowpack.  If not, see <http://www.gnu.org/licenses/>.
 */
+
 #include <snowpack/libsnowpack.h>
 #include <meteoio/MeteoIO.h>
 
@@ -50,21 +51,6 @@ using namespace mio;
 	#include <fenv.h>
 #endif
 
-/**
- * @class Cumsum a C. Fierz class ;-)
- * To cumulate various mass fluxes over either hazard or time series time steps
- */
-class Cumsum {
-
-	public:
-		Cumsum(const unsigned int nSlopes);
-
-		double precip;
-		double drift, snow, runoff, rain;
-		double dhs_corr, mass_corr; // inflate/deflate variables
-		vector<double> erosion; // Cumulated eroded mass; dumped to file as rate
-};
-
 /************************************************************
  * static section                                           *
  ************************************************************/
@@ -76,29 +62,9 @@ static bool restart = false;
 static mio::Date dateBegin, dateEnd;
 static vector<string> vecStationIDs;
 
-/// @brief Main control parameters
-struct MainControl
-{
-	size_t nStep;        ///< Time step number
-	size_t nAvg;         ///< Number of calculation time steps to average fluxes etc.
-	size_t HzStep;       ///< Hazard step number (should be half of nStep in operational mode)
-	bool   TsDump;       ///< Flag for time series dump
-	bool   HzDump;       ///< Calculation of hazard information will be performed
-	bool   PrDump;       ///< Flag for profile dump
-	bool   XdataDump;    ///< Backup of Xdata will be performed
-	bool   sdbDump;      ///< Dump to data base if required in operational mode
-	bool   resFirstDump; ///< Flag to dump initial state of snowpack
-};
-
 /************************************************************
  * non-static section                                       *
  ************************************************************/
-
-Cumsum::Cumsum(const unsigned int nSlopes)
-        : precip(0.),
-          drift(0.), snow(0.), runoff(0.), rain(0.), dhs_corr(0.), mass_corr(0.),
-          erosion(nSlopes, 0.)
-{}
 
 inline void Version()
 {
@@ -128,6 +94,32 @@ inline void Usage(const string& programname)
 	cout << "\tPlease note that the operational mode should only be used within SLF\n";
 
 	cout << "Example: " << programname << " -c io.ini -e 1996-06-17T00:00\n\n";
+}
+
+inline void printStartInfo(const SnowpackConfig& cfg, const std::string& name)
+{
+	const bool useSoilLayers = cfg.get("SNP_SOIL", "Snowpack");
+	if (useSoilLayers) {
+		bool soil_flux = false;
+		cfg.getValue("SOIL_FLUX", "Snowpack", soil_flux);
+		prn_msg(__FILE__, __LINE__, "msg",  mio::Date(), "Start SNOWPACK w/ soil layers in %s mode", mode.c_str());
+	} else {
+		prn_msg(__FILE__, __LINE__, "msg",  mio::Date(), "Start SNOWPACK in %s mode", mode.c_str());
+	}
+
+	const std::string variant = cfg.get("VARIANT", "SnowpackAdvanced");
+	if (variant != "DEFAULT") {
+		prn_msg(__FILE__, __LINE__, "msg",  mio::Date(), "Variant is '%s'", variant.c_str());
+	}
+	prn_msg(__FILE__, __LINE__, "msg-", mio::Date(),
+	        "%s compiled on %s at %s", name.c_str(), __DATE__, __TIME__);
+
+	if (mode != "OPERATIONAL") {
+		const std::string experiment = cfg.get("EXPERIMENT", "Output");
+		const std::string outpath = cfg.get("METEOPATH", "Output");
+		prn_msg(__FILE__, __LINE__, "msg-", mio::Date(), "Experiment : %s", experiment.c_str());
+		prn_msg(__FILE__, __LINE__, "msg-", mio::Date(), "Output dir : %s", outpath.c_str());
+	}
 }
 
 inline void parseCmdLine(int argc, char **argv, string& begin_date_str, string& end_date_str)
@@ -210,41 +202,6 @@ inline void parseCmdLine(int argc, char **argv, string& begin_date_str, string& 
 		Usage(string(argv[0]));
 		exit(1);
 	}
-}
-
-/**
- * @brief determine which outputs need to be done for the current time step
- * @param mn_ctrl timestep control structure
- * @param step current time integration step
- * @param sno_step current step in the sno files (current sno profile)
- */
-
-inline void getOutputControl(MainControl& mn_ctrl, const mio::Date& step, const mio::Date& sno_step,
-                      const double& calculation_step_length,
-                      const double& tsstart, const double& tsdaysbetween,
-                      const double& profstart, const double& profdaysbetween,
-                      const double& first_backup, const double& backup_days_between)
-{
-//HACK: put all tsstart, tsdaysbetween, etc in MainControl as well as current timestep
-	const double Dstep = step.getJulian();
-	const double Dsno_step = sno_step.getJulian();
-	if (mn_ctrl.resFirstDump) {
-		mn_ctrl.HzDump = false;
-		mn_ctrl.TsDump = true;
-		mn_ctrl.PrDump = true;
-		mn_ctrl.resFirstDump = false;
-	} else {
-		// Hazard data, every half-hour
-		mn_ctrl.HzDump = booleanTime(Dstep, 0.5/24., 0.0, calculation_step_length);
-		// Time series (*.met)
-		mn_ctrl.TsDump = booleanTime(Dstep, tsdaysbetween, ((tsstart > 0.) ? (tsstart + Dsno_step) : (0.)), calculation_step_length);
-		// Profile (*.pro)
-		mn_ctrl.PrDump = booleanTime(Dstep, profdaysbetween, ((profstart > 0.) ? (profstart + Dsno_step) : (0.)), calculation_step_length);
-	}
-
-	// Additional Xdata backup (*.<JulianDate>sno)
-	const double bool_start = Dsno_step + first_backup;
-	mn_ctrl.XdataDump = booleanTime(Dstep, backup_days_between, bool_start, calculation_step_length);
 }
 
 inline bool readSlopeMeta(mio::IOManager& io, SnowpackIO& snowpackio, SnowpackConfig& cfg, const size_t& i_stn,
@@ -371,71 +328,6 @@ inline void writeForcing(Date d1, const Date& d2, const double& Tstep, IOManager
 	prn_msg(__FILE__, __LINE__, "msg",  mio::Date(), "Forcing data written out");
 }
 
-inline void printStartInfo(const SnowpackConfig& cfg, const std::string& name)
-{
-	const bool useSoilLayers = cfg.get("SNP_SOIL", "Snowpack");
-	if (useSoilLayers) {
-		bool soil_flux = false;
-		cfg.getValue("SOIL_FLUX", "Snowpack", soil_flux);
-		prn_msg(__FILE__, __LINE__, "msg",  mio::Date(), "Start SNOWPACK w/ soil layers in %s mode", mode.c_str());
-	} else {
-		prn_msg(__FILE__, __LINE__, "msg",  mio::Date(), "Start SNOWPACK in %s mode", mode.c_str());
-	}
-
-	const std::string variant = cfg.get("VARIANT", "SnowpackAdvanced");
-	if (variant != "DEFAULT") {
-		prn_msg(__FILE__, __LINE__, "msg",  mio::Date(), "Variant is '%s'", variant.c_str());
-	}
-	prn_msg(__FILE__, __LINE__, "msg-", mio::Date(),
-	        "%s compiled on %s at %s", name.c_str(), __DATE__, __TIME__);
-
-	if (mode != "OPERATIONAL") {
-		const std::string experiment = cfg.get("EXPERIMENT", "Output");
-		const std::string outpath = cfg.get("METEOPATH", "Output");
-		prn_msg(__FILE__, __LINE__, "msg-", mio::Date(), "Experiment : %s", experiment.c_str());
-		prn_msg(__FILE__, __LINE__, "msg-", mio::Date(), "Output dir : %s", outpath.c_str());
-	}
-}
-
-/*
-* Snow depth and mass corrections (deflate-inflate):
-*   Monitor snow depth discrepancy assumed to be due to ...
-*   ... wrong settling, which in turn is assumed to be due to a wrong estimation ...
-*   of fresh snow mass because Michi spent many painful days calibrating the settling ...
-*   and therefore it can't be wrong, dixunt Michi and Charles.
-*/
-inline void deflateInflate(SnowStation &Xdata, vector<ProcessDat> &qr_Hdata, const CurrentMeteo &Mdata, const double &sn_dt, const size_t &i_hz, const bool &prn_check)
-{
-	if (Xdata.mH == IOUtils::nodata) {
-		cerr << "[E] No measured snow height: cannot execute ALLOW_INFLATE!" << endl;
-		throw;
-	}
-	const double cH = Xdata.cH - Xdata.Ground;
-	const double mH = Xdata.mH - Xdata.Ground;
-	// Look for missed erosion or not strong enough settling ...
-	// ... and nastily deep "dips" caused by buggy data ...
-	if (Xdata.TimeCountDeltaHS > -Constants::eps2) {
-		if ((mH + 0.01) < cH) {
-			Xdata.TimeCountDeltaHS += S_TO_D(sn_dt);
-		} else {
-			Xdata.TimeCountDeltaHS = 0.;
-		}
-	}
-	// ... or too strong settling
-	if (Xdata.TimeCountDeltaHS < Constants::eps2) {
-		if ((mH - 0.01) > cH) {
-			Xdata.TimeCountDeltaHS -= S_TO_D(sn_dt);
-		} else {
-			Xdata.TimeCountDeltaHS = 0.;
-		}
-	}
-	// If the error persisted for at least one day => apply correction
-	if (fabs(Xdata.TimeCountDeltaHS) > (1. - 0.05 * S_TO_D(sn_dt))) {
-		deflateInflate(Mdata, Xdata, qr_Hdata.at(i_hz).dhs_corr, qr_Hdata.at(i_hz).mass_corr, prn_check);
-		Xdata.TimeCountDeltaHS = 0.;
-	}
-}
-
 // SNOWPACK MAIN **************************************************************
 inline void real_main (int argc, char *argv[])
 {
@@ -456,7 +348,7 @@ inline void real_main (int argc, char *argv[])
 	mio::Timer run_timer;
 	run_timer.start();
 	time_t nowSRT = time(NULL);
-	MainControl mn_ctrl; //Time step control parameters
+	MainControl mn_ctrl(cfg); //Time step control parameters
 
 	const double i_time_zone = cfg.get("TIME_ZONE", "Input"); //get user provided input time_zone
 	if (!begin_date_str.empty()) {
@@ -475,38 +367,22 @@ inline void real_main (int argc, char *argv[])
 	const std::string outpath = cfg.get("METEOPATH", "Output");
 	const bool useSoilLayers = cfg.get("SNP_SOIL", "Snowpack");
 	const bool useCanopyModel = cfg.get("CANOPY", "Snowpack");
-	const double calculation_step_length = cfg.get("CALCULATION_STEP_LENGTH", "Snowpack");
-	const double sn_dt = M_TO_S(calculation_step_length); //Calculation time step in seconds
-
+	
 	int nSolutes = Constants::iundefined;
 	cfg.getValue("NUMBER_OF_SOLUTES", "Input", nSolutes, mio::IOUtils::nothrow);
 	if (nSolutes > 0) SnowStation::number_of_solutes = static_cast<short unsigned int>(nSolutes);
-
-	//Interval between profile backups (*.sno\<JulianDate\>) (d)
-	double backup_days_between = 400.;
-	cfg.getValue("SNOW_DAYS_BETWEEN", "Output", backup_days_between, mio::IOUtils::nothrow);
-	//First additional profile backup (*.sno\<JulianDate\>) since start of simulation (d)
-	double first_backup = 0.;
-	cfg.getValue("FIRST_BACKUP", "Output", first_backup, mio::IOUtils::nothrow);
 
 	const bool allow_inflate = cfg.get("INFLATE_ALLOW", "Snowpack", (mode == "OPERATIONAL"));
 	const bool prn_check = cfg.get("INFLATE_INFO", "Snowpack", false);
 	const bool grooming = cfg.get("SNOW_GROOMING", "TechSnow");
 	const bool classify_profile = cfg.get("CLASSIFY_PROFILE", "Output");
 	const bool profwrite = cfg.get("PROF_WRITE", "Output");
-	const double profstart = cfg.get("PROF_START", "Output");
-	const double profdaysbetween = cfg.get("PROF_DAYS_BETWEEN", "Output");
 	const bool tswrite = cfg.get("TS_WRITE", "Output");
-	const double tsstart = cfg.get("TS_START", "Output");
-	const double tsdaysbetween = cfg.get("TS_DAYS_BETWEEN", "Output");
 	const bool snow_write = cfg.get("SNOW_WRITE", "Output");
 
 	const bool precip_rates = cfg.get("PRECIP_RATES", "Output");
 	const bool avgsum_time_series = cfg.get("AVGSUM_TIME_SERIES", "Output");
 	const bool cumsum_mass = cfg.get("CUMSUM_MASS", "Output");
-//const double thresh_rain = cfg.get("THRESH_RAIN", "SnowpackAdvanced"); //Rain only for air temperatures warmer than threshold (degC)
-//const bool advective_heat = cfg.get("ADVECTIVE_HEAT", "SnowpackAdvanced");
-//const bool soil_flux = (useSoilLayers || variant == "SEAICE") ? cfg.get("SOIL_FLUX", "Snowpack") : false;
 
 	//If the user provides the stationIDs - operational use case
 	if (!vecStationIDs.empty()) { //operational use case: stationIDs provided on the command line
@@ -545,9 +421,6 @@ inline void real_main (int argc, char *argv[])
 
 		double lw_in = Constants::undefined;    // Storage for LWin from flat field energy balance
 
-// Used to scale wind for blowing and drifting snowpack (from statistical analysis)
-//double wind_scaling_factor = cfg.get("WIND_SCALING_FACTOR", "SnowpackAdvanced");
-
 		// Snowpack data (input/output)
 		ZwischenData sn_Zdata;   // "Memory"-data, required for every operational station
 		vector<SN_SNOWSOIL_DATA> vecSSdata(slope.nSlopes, SN_SNOWSOIL_DATA(/*number_of_solutes*/));
@@ -572,11 +445,11 @@ inline void real_main (int argc, char *argv[])
 		meteoRead_timer.stop();
 		if (!read_slope_status) continue; //something went wrong, move to the next station
 
-		memset(&mn_ctrl, 0, sizeof(MainControl));
+		mn_ctrl.reset(); //values read from cfg are kept, others set back to 0 / false
 		if (mode == "RESEARCH") {
 			if (!restart) {
 				mn_ctrl.resFirstDump = true;  //HACK to dump the initial state in research mode
-				current_date -= calculation_step_length/(24.*60.); //Do a first time step to fill all output fields
+				current_date -= mn_ctrl.calculation_step_length/(24.*60.); //Do a first time step to fill all output fields
 			} else {
 				mn_ctrl.resFirstDump = false; //No initial state dump when doing a restart
 			}
@@ -601,7 +474,7 @@ inline void real_main (int argc, char *argv[])
 		prn_msg(__FILE__, __LINE__, "msg-", mio::Date(), "End date specified by user: %s",
 		        dateEnd.toString(mio::Date::ISO_TZ).c_str());
 		prn_msg(__FILE__, __LINE__, "msg-", mio::Date(), "Integration step length: %f min",
-		        calculation_step_length);
+		        mn_ctrl.calculation_step_length);
 
 		bool computed_one_timestep = false;
 		double meteo_step_length = -1.;
@@ -609,13 +482,13 @@ inline void real_main (int argc, char *argv[])
 
 		//from current_date to dateEnd, if necessary write out meteo forcing
 		if (write_forcing==true) {
-			writeForcing(current_date, dateEnd, calculation_step_length/1440, io);
+			writeForcing(current_date, dateEnd, mn_ctrl.calculation_step_length/1440, io);
 			write_forcing = false; //no need to call it again for the other stations
 		}
 
 		// START TIME INTEGRATION LOOP
 		do {
-			current_date += calculation_step_length/1440;
+			current_date += mn_ctrl.calculation_step_length/1440; //converting calculation_step_length in days
 			mn_ctrl.nStep++;
 			mn_ctrl.nAvg++;
 
@@ -626,7 +499,7 @@ inline void real_main (int argc, char *argv[])
 			if (vecMyMeteo.empty()) {
 				prn_msg(__FILE__, __LINE__, "msg-", current_date, "No forcing data provided for [%s]",
 				        current_date.toString(mio::Date::ISO).c_str());
-				current_date -= calculation_step_length/1440;
+				current_date -= mn_ctrl.calculation_step_length/1440;
 				break;
 			}
 			if(meteo_step_length<0.) {
@@ -640,14 +513,13 @@ inline void real_main (int argc, char *argv[])
 			if (!meteo.validMeteoData(vecMyMeteo[i_stn], vecStationIDs[i_stn], slope.nSlopes)) {
 				prn_msg(__FILE__, __LINE__, "msg-", current_date, "No valid data for station %s on [%s]",
 				        vecStationIDs[i_stn].c_str(), current_date.toString(mio::Date::ISO).c_str());
-				current_date -= calculation_step_length/1440;
+				current_date -= mn_ctrl.calculation_step_length/1440;
 				break;
 			}
 
 			//determine which outputs will have to be done
-			getOutputControl(mn_ctrl, current_date, vecSSdata[slope.mainStation].profileDate, calculation_step_length,
-			                 tsstart, tsdaysbetween, profstart, profdaysbetween,
-			                 first_backup, backup_days_between);
+			mn_ctrl.getOutputControl(current_date, vecSSdata[slope.mainStation].profileDate);
+			
 			//Radiation data
 			sun.setDate(current_date.getJulian(), current_date.getTimeZone());
 			const double hs_a3hl6 = meteo.getHS_last3hours(io, current_date);
@@ -673,7 +545,7 @@ inline void real_main (int argc, char *argv[])
 				// Notify user every fifteen days of date being processed
 				const double notify_start = floor(vecSSdata[slope.mainStation].profileDate.getJulian()) + 15.5;
 				if ((mode == "RESEARCH") && (slope.sector == slope.mainStation)
-				        && booleanTime(current_date.getJulian(), 15., notify_start, calculation_step_length)) {
+				        && booleanTime(current_date.getJulian(), 15., notify_start, mn_ctrl.calculation_step_length)) {
 					prn_msg(__FILE__, __LINE__, "msg", current_date,
 					            "Station %s (%d slope(s)): advanced to %s station time",
 					                vecSSdata[slope.mainStation].meta.stationID.c_str(), slope.nSlopes,
@@ -738,8 +610,12 @@ inline void real_main (int argc, char *argv[])
 					}
 
 					//check if inflate-deflate is required and perform it if necessary
-					if (enforce_snow_height && allow_inflate)
-						deflateInflate(vecXdata[slope.mainStation], qr_Hdata, Mdata, sn_dt, i_hz, prn_check);
+					if (enforce_snow_height && allow_inflate) {
+						if (needDeflateInflate(vecXdata[slope.mainStation], mn_ctrl.sn_dt)) {
+							deflateInflate(Mdata, vecXdata[slope.mainStation], qr_Hdata.at(i_hz).dhs_corr, qr_Hdata.at(i_hz).mass_corr, prn_check);
+							vecXdata[slope.mainStation].TimeCountDeltaHS = 0.; //Time counter tracking erroneous settlement in operational mode
+						}
+					}
 
 					if (mn_ctrl.HzDump) { // Save hazard data ...
 						qr_Hdata.at(i_hz).stat_abbrev = vecStationIDs[i_stn];
@@ -809,18 +685,18 @@ inline void real_main (int argc, char *argv[])
 					}
 
 					if (precip_rates) { // Precip rates in kg m-2 h-1
-						surfFluxes.mass[SurfaceFluxes::MS_RAIN] /= static_cast<double>(mn_ctrl.nAvg)*M_TO_H(calculation_step_length);
-						surfFluxes.mass[SurfaceFluxes::MS_HNW] /= static_cast<double>(mn_ctrl.nAvg)*M_TO_H(calculation_step_length);
+						surfFluxes.mass[SurfaceFluxes::MS_RAIN] /= static_cast<double>(mn_ctrl.nAvg)*M_TO_H(mn_ctrl.calculation_step_length);
+						surfFluxes.mass[SurfaceFluxes::MS_HNW] /= static_cast<double>(mn_ctrl.nAvg)*M_TO_H(mn_ctrl.calculation_step_length);
 						if ((mode == "OPERATIONAL") && (!cumsum_mass)) {
 							surfFluxes.mass[SurfaceFluxes::MS_SNOWPACK_RUNOFF] = cumsum.runoff;
-							surfFluxes.mass[SurfaceFluxes::MS_SNOWPACK_RUNOFF] /= static_cast<double>(mn_ctrl.nAvg)*M_TO_H(calculation_step_length);
+							surfFluxes.mass[SurfaceFluxes::MS_SNOWPACK_RUNOFF] /= static_cast<double>(mn_ctrl.nAvg)*M_TO_H(mn_ctrl.calculation_step_length);
 							cumsum.runoff = 0.;
 						}
 					}
 
 					// Erosion mass rate in kg m-2 h-1
 					surfFluxes.mass[SurfaceFluxes::MS_WIND] = cumsum.erosion[slope.sector];
-					surfFluxes.mass[SurfaceFluxes::MS_WIND] /= static_cast<double>(mn_ctrl.nAvg)*M_TO_H(calculation_step_length);
+					surfFluxes.mass[SurfaceFluxes::MS_WIND] /= static_cast<double>(mn_ctrl.nAvg)*M_TO_H(mn_ctrl.calculation_step_length);
 
 					// Dump
 					const size_t i_hz = (mn_ctrl.HzStep > 0) ? mn_ctrl.HzStep - 1 : 0;
@@ -884,7 +760,7 @@ inline void real_main (int argc, char *argv[])
 
 			} //end loop on slopes
 			computed_one_timestep = true;
-		} while ((dateEnd.getJulian() - current_date.getJulian()) > calculation_step_length/(2.*1440));
+		} while ((dateEnd.getJulian() - current_date.getJulian()) > mn_ctrl.calculation_step_length/(2.*1440));
 		//end loop on timesteps
 
 		// If the simulation run for at least one time step,

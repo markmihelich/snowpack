@@ -901,4 +901,49 @@ class Slope {
 		double sector_width;       ///< width of slope sector: 360./std::max((unsigned)1, nSlopes-1) deg
 };
 
+class MainControl {
+	public:
+		MainControl(const SnowpackConfig& cfg);
+	
+		void getOutputControl(const mio::Date& step, const mio::Date& sno_step);
+		void reset();
+		
+		// New members for output control
+		double tsstart;          ///< Start time for time series dump (Julian)
+		double tsdaysbetween;    ///< Interval (days) between time series dumps
+		double profstart;        ///< Start time for profile dump (Julian)
+		double profdaysbetween;  ///< Interval (days) between profile dumps
+		double first_backup;     ///< Start time for first Xdata backup (Julian)
+		double backup_days_between; ///< Interval (days) between Xdata backups
+		double calculation_step_length; ///< Length of each calculation step (minutes)
+		double sn_dt;            ///< calculation step length in seconds
+		
+		size_t nStep;            ///< Time step number
+		size_t nAvg;             ///< Number of calculation time steps to average fluxes etc.
+		size_t HzStep;           ///< Hazard step number (should be half of nStep in operational mode)
+		bool   TsDump;           ///< Flag for time series dump
+		bool   HzDump;           ///< Calculation of hazard information will be performed
+		bool   PrDump;           ///< Flag for profile dump
+		bool   XdataDump;        ///< Backup of Xdata will be performed
+		bool   sdbDump;          ///< Dump to data base if required in operational mode
+		bool   resFirstDump;     ///< Flag to dump initial state of snowpack
+};
+
+/**
+ * @class Cumsum a C. Fierz class ;-)
+ * To cumulate various mass fluxes over either hazard or time series time steps
+ */
+class Cumsum {
+
+	public:
+		Cumsum(const unsigned int nSlopes) : precip(0.),
+          drift(0.), snow(0.), runoff(0.), rain(0.), dhs_corr(0.), mass_corr(0.),
+          erosion(nSlopes, 0.) {}
+
+		double precip;
+		double drift, snow, runoff, rain;
+		double dhs_corr, mass_corr; // inflate/deflate variables
+		std::vector<double> erosion; // Cumulated eroded mass; dumped to file as rate
+};
+
 #endif
