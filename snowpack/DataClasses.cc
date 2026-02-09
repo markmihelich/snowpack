@@ -2901,6 +2901,176 @@ void SnowStation::mergeElements(ElementData& EdataLower, const ElementData& Edat
 }
 
 /**
+ * @brief Check if deflateInfate should be called
+ * @details This is based on the discrepancy between computed and measured snow height and TimeCountDeltaHS. These discrepancies
+ * are assumed to be due to wrong settling, which in turn is assumed to be due to a wrong estimation of fresh snow mass 
+ * (or settling, but Michi spent many painful days calibrating the settling so it can't be wrong, dixunt Michi and Charles).
+ * 
+ * @param[in] sn_dt current Snowpack time step
+ * @return true if deflateInflate() should be called
+ */
+bool SnowStation::needDeflateInflate(const double &sn_dt)
+{
+	if (mH == IOUtils::nodata) {
+		cerr << "[E] No measured snow height: cannot execute ALLOW_INFLATE!" << endl;
+		throw;
+	}
+	const double true_cH = cH - Ground;
+	const double true_mH = mH - Ground;
+	// Look for missed erosion or not strong enough settling ...
+	// ... and nastily deep "dips" caused by buggy data ...
+	if (TimeCountDeltaHS > -Constants::eps2) {
+		if ((true_mH + 0.01) < true_cH) {
+			TimeCountDeltaHS += S_TO_D(sn_dt);
+		} else {
+			TimeCountDeltaHS = 0.;
+		}
+	}
+	// ... or too strong settling
+	if (TimeCountDeltaHS < Constants::eps2) {
+		if ((true_mH - 0.01) > true_cH) {
+			TimeCountDeltaHS -= S_TO_D(sn_dt);
+		} else {
+			TimeCountDeltaHS = 0.;
+		}
+	}
+	// If the error persisted for at least one day => apply correction
+	if (fabs(TimeCountDeltaHS) > (1. - 0.05 * S_TO_D(sn_dt))) {
+		return true;
+	}
+	
+	return false;
+}
+
+
+/**
+ * @brief Deflates or inflates the snowpack for warning service purposes
+ * - Forced erosion: dhs_corr < 0. & mass_corr > 0.
+ * - Deflate       : dhs_corr < 0. & mass_corr < 0.
+ * - Inlate        : dhs_corr > 0. & mass_corr > 0.
+ * @note Michi is very unhappy that the warning service wants to deflate or inflate the
+ *       snow if there is a consistent under- oder overestimation of settling, respectively.
+ *       But since the will of the warning service is law at the SLF, we have no choice
+ *       and need to implement this additional terrible non mass-conserving and cheating
+ *       feature. But it will make the operational users happy, I hope.
+ * 
+ * Implemented on 2 Feb 2008 (and 7 Mar 2008: back to erosion) by Mathias Bavay
+ * and Michi, who should be home with Leo being sick ...
+ * @param Mdata Meteorological forcings
+ * @param dhs_corr Correction on calculated snow depth (m)
+ * @param mass_corr Mass correction (kg m-2)
+ * @param prn_check If set to true, output an information message when correcting for a missed erosion event or wrong settling
+ */
+void SnowStation::deflateInflate(const CurrentMeteo& Mdata, double& dhs_corr, double& mass_corr, const bool &prn_check)
+{
+	if (mH == IOUtils::nodata) {
+		cerr << "[E] No measured snow height: cannot execute ALLOW_INFLATE!" << endl;
+		throw;
+	}
+	const size_t nE = getNumberOfElements();
+	const double true_cH = cH - Ground; //ie only computed snow height, without soil
+	const double true_mH = mH - Ground; //ie only measured snow height, without soil
+
+	/*
+	 * First try to find erosion events, which have not been captured by the drift module
+	 * (Maybe the wind sensor did not measure correctly due to riming, or s.th. else went
+	 * wrong with the model. For now assume erosion if more than 3 cm are missing
+	 */
+	if ((true_mH + 0.03) < true_cH) {
+		dhs_corr = true_mH - true_cH;
+		mass_corr = forcedErosion(true_mH);
+		if (prn_check) {
+			prn_msg(__FILE__, __LINE__, "msg+", Mdata.date, "Missed erosion event detected, measured_hs=%lf m computed_hs=%lf m mass_corr=%lf cm", true_mH, true_cH, mass_corr);
+		}
+	} else if (true_cH > Constants::eps) { // assume settling error
+		double factor_corr=0., sum_total_correction=0.;
+		//Test whether normalization quantity does not lead to an arithmetic exception
+		//This is a work around for weird cases in which the whole snowpack appears at once
+		if (Edata[nE-1].depositionDate.getJulian() <= Edata[SoilNode].depositionDate.getJulian())
+			return;
+
+		// Second find the normalization quantity, which we choose to be the age of the layer.
+		dhs_corr = true_mH - true_cH;
+		for (size_t e = SoilNode; e < nE; e++) {
+			if ((!(Edata[e].mk > 20 || Edata[e].mk == 3))
+			        && (Mdata.date.getJulian() > Edata[e].depositionDate.getJulian())) {
+				const double surf_date = Edata[nE-1].depositionDate.getJulian();
+				const double current_layer_date = Edata[e].depositionDate.getJulian();
+				const double first_snow_date = Edata[SoilNode].depositionDate.getJulian();
+				double age_fraction = 0.;
+				if (surf_date > first_snow_date) {
+					age_fraction = std::max(0., (surf_date - current_layer_date) / (surf_date - first_snow_date)); // Rounding errors could produce very small negative numbers ...
+				}
+				sum_total_correction += Edata[e].L * (1. - sqrt(age_fraction) );
+			}
+		}
+		if (sum_total_correction > 0.) {
+			factor_corr = dhs_corr / sum_total_correction;
+		} else {
+			dhs_corr = 0.;
+			return;
+		}
+		// ... above marked element (translation only) ...
+		// Squeeze or blow-up
+		for (size_t e = SoilNode; e < nE; e++) {
+			double ddL, dL=0.; // Length changes
+			if ((!(Edata[e].mk > 20 || Edata[e].mk == 3))
+			        && (Mdata.date.getJulian() > Edata[e].depositionDate.getJulian())) {
+				const double surf_date = Edata[nE-1].depositionDate.getJulian();
+				const double current_layer_date = Edata[e].depositionDate.getJulian();
+				const double first_snow_date = Edata[SoilNode].depositionDate.getJulian();
+				double age_fraction = 0.;
+				if (surf_date > first_snow_date) {
+					age_fraction = std::max(0., (surf_date - current_layer_date) / (surf_date - first_snow_date)); // Rounding errors could produce very small negative numbers ...
+				}
+				ddL = Edata[e].L * std::max(-0.9, std::min(0.9, factor_corr * (1. - sqrt(age_fraction))));
+			} else {
+				ddL = 0.;
+			}
+			dL += ddL;
+			Ndata[e+1].z += dL + Ndata[e+1].u;
+			Ndata[e+1].u  = 0.0;
+			mass_corr += ddL * Edata[e].Rho;
+			Edata[e].M += ddL * Edata[e].Rho;
+			assert(Edata[e].M>=0.); //mass must be positive
+			Edata[e].L0 = Edata[e].L += ddL;
+			Edata[e].E  = Edata[e].Eps  = Edata[e].dEps = Edata[e].Eps_e = Edata[e].Eps_v = Edata[e].S = 0.0;
+		}
+		if (prn_check) {
+			prn_msg(__FILE__, __LINE__, "msg+", Mdata.date, "Correction due to assumed settling error, measured_hs=%lf m computed_hs=%lf m mass_corr=%lf cm", true_mH, true_cH, mass_corr);
+		}
+		
+		// Update the overall height
+		cH  = Ndata[nE].z + Ndata[nE].u;
+	} else {
+		return;
+	}
+}
+
+
+/**
+ * @brief Forced erosion of a missed event
+ * @author Michael Lehning & Mathias Bavay
+ * @date 2008-03-07
+ * @param hs Snow depth to assimilate
+ * @return Eroded mass (kg m-2)
+ */
+double SnowStation::forcedErosion(const double hs)
+{
+	double massErode=0.;    // Eroded mass (kg m-2)
+
+	while ( (getNumberOfElements() > SoilNode) && (hs + 0.01) < (cH - Ground) ) {
+		massErode += Edata[getNumberOfElements()-1].M;
+		cH -= Edata[getNumberOfElements()-1].L;
+		resize(getNumberOfElements() - 1);
+	}
+	ErosionLevel = std::min(getNumberOfElements()-1, ErosionLevel);
+
+	return(massErode);
+}
+
+
+/**
  * @brief returns if a snow profile can be considered as a glacier.
  * Practically, the hydrological criteria is that if a pixel contains more than 2 m
  * of pure ice anywhere, it is considered to be glaciated. The standard criteria is that

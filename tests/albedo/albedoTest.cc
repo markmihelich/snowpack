@@ -611,8 +611,8 @@ inline void real_main (int argc, char *argv[])
 
 					//check if inflate-deflate is required and perform it if necessary
 					if (enforce_snow_height && allow_inflate) {
-						if (needDeflateInflate(vecXdata[slope.mainStation], mn_ctrl.sn_dt)) {
-							deflateInflate(Mdata, vecXdata[slope.mainStation], qr_Hdata.at(i_hz).dhs_corr, qr_Hdata.at(i_hz).mass_corr, prn_check);
+						if (vecXdata[slope.mainStation].needDeflateInflate(mn_ctrl.sn_dt)) {
+							vecXdata[slope.mainStation].deflateInflate(Mdata, qr_Hdata.at(i_hz).dhs_corr, qr_Hdata.at(i_hz).mass_corr, prn_check);
 							vecXdata[slope.mainStation].TimeCountDeltaHS = 0.; //Time counter tracking erroneous settlement in operational mode
 						}
 					}
