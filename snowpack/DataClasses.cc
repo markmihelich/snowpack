@@ -2964,87 +2964,98 @@ bool SnowStation::needDeflateInflate(const double &sn_dt)
 void SnowStation::deflateInflate(const CurrentMeteo& Mdata, double& dhs_corr, double& mass_corr, const bool &prn_check)
 {
 	if (mH == IOUtils::nodata) {
-		cerr << "[E] No measured snow height: cannot execute ALLOW_INFLATE!" << endl;
+		std::cerr << "[E] No measured snow height: cannot execute ALLOW_INFLATE!\n";
 		throw;
 	}
+	
 	const size_t nE = getNumberOfElements();
-	const double true_cH = cH - Ground; //ie only computed snow height, without soil
-	const double true_mH = mH - Ground; //ie only measured snow height, without soil
+	const double computedSnowHeight = cH - Ground;
+	const double measuredSnowHeight = mH - Ground;
 
-	/*
-	 * First try to find erosion events, which have not been captured by the drift module
-	 * (Maybe the wind sensor did not measure correctly due to riming, or s.th. else went
-	 * wrong with the model. For now assume erosion if more than 3 cm are missing
-	 */
-	if ((true_mH + 0.03) < true_cH) {
-		dhs_corr = true_mH - true_cH;
-		mass_corr = forcedErosion(true_mH);
+	// Check for missed erosion events
+	if ((measuredSnowHeight + 0.03) < computedSnowHeight) {
+		dhs_corr = measuredSnowHeight - computedSnowHeight;
+		mass_corr = forcedErosion(measuredSnowHeight);
 		if (prn_check) {
-			prn_msg(__FILE__, __LINE__, "msg+", Mdata.date, "Missed erosion event detected, measured_hs=%lf m computed_hs=%lf m mass_corr=%lf cm", true_mH, true_cH, mass_corr);
+			prn_msg(__FILE__, __LINE__, "msg+", Mdata.date,
+					"Missed erosion event detected, measured_hs=%.2f m computed_hs=%.2f m mass_corr=%.2f cm",
+					measuredSnowHeight, computedSnowHeight, mass_corr);
 		}
-	} else if (true_cH > Constants::eps) { // assume settling error
-		double factor_corr=0., sum_total_correction=0.;
-		//Test whether normalization quantity does not lead to an arithmetic exception
-		//This is a work around for weird cases in which the whole snowpack appears at once
-		if (Edata[nE-1].depositionDate.getJulian() <= Edata[SoilNode].depositionDate.getJulian())
-			return;
-
-		// Second find the normalization quantity, which we choose to be the age of the layer.
-		dhs_corr = true_mH - true_cH;
-		for (size_t e = SoilNode; e < nE; e++) {
-			if ((!(Edata[e].mk > 20 || Edata[e].mk == 3))
-			        && (Mdata.date.getJulian() > Edata[e].depositionDate.getJulian())) {
-				const double surf_date = Edata[nE-1].depositionDate.getJulian();
-				const double current_layer_date = Edata[e].depositionDate.getJulian();
-				const double first_snow_date = Edata[SoilNode].depositionDate.getJulian();
-				double age_fraction = 0.;
-				if (surf_date > first_snow_date) {
-					age_fraction = std::max(0., (surf_date - current_layer_date) / (surf_date - first_snow_date)); // Rounding errors could produce very small negative numbers ...
-				}
-				sum_total_correction += Edata[e].L * (1. - sqrt(age_fraction) );
-			}
-		}
-		if (sum_total_correction > 0.) {
-			factor_corr = dhs_corr / sum_total_correction;
-		} else {
-			dhs_corr = 0.;
-			return;
-		}
-		// ... above marked element (translation only) ...
-		// Squeeze or blow-up
-		for (size_t e = SoilNode; e < nE; e++) {
-			double ddL, dL=0.; // Length changes
-			if ((!(Edata[e].mk > 20 || Edata[e].mk == 3))
-			        && (Mdata.date.getJulian() > Edata[e].depositionDate.getJulian())) {
-				const double surf_date = Edata[nE-1].depositionDate.getJulian();
-				const double current_layer_date = Edata[e].depositionDate.getJulian();
-				const double first_snow_date = Edata[SoilNode].depositionDate.getJulian();
-				double age_fraction = 0.;
-				if (surf_date > first_snow_date) {
-					age_fraction = std::max(0., (surf_date - current_layer_date) / (surf_date - first_snow_date)); // Rounding errors could produce very small negative numbers ...
-				}
-				ddL = Edata[e].L * std::max(-0.9, std::min(0.9, factor_corr * (1. - sqrt(age_fraction))));
-			} else {
-				ddL = 0.;
-			}
-			dL += ddL;
-			Ndata[e+1].z += dL + Ndata[e+1].u;
-			Ndata[e+1].u  = 0.0;
-			mass_corr += ddL * Edata[e].Rho;
-			Edata[e].M += ddL * Edata[e].Rho;
-			assert(Edata[e].M>=0.); //mass must be positive
-			Edata[e].L0 = Edata[e].L += ddL;
-			Edata[e].E  = Edata[e].Eps  = Edata[e].dEps = Edata[e].Eps_e = Edata[e].Eps_v = Edata[e].S = 0.0;
-		}
-		if (prn_check) {
-			prn_msg(__FILE__, __LINE__, "msg+", Mdata.date, "Correction due to assumed settling error, measured_hs=%lf m computed_hs=%lf m mass_corr=%lf cm", true_mH, true_cH, mass_corr);
-		}
-		
-		// Update the overall height
-		cH  = Ndata[nE].z + Ndata[nE].u;
-	} else {
 		return;
 	}
+
+	// Check for settling error
+	if (computedSnowHeight <= Constants::eps) return;
+	// Workaround for edge cases where the snowpack appears at once
+	if (Edata[nE - 1].depositionDate.getJulian() <= Edata[SoilNode].depositionDate.getJulian()) return;
+
+	///////////////////////////////////////////////////// Define some Lambda functions
+	// Lambda: Check if a layer is eligible for correction
+	auto isLayerEligibleForCorrection = [&Mdata](const ElementData& element) {
+		return !(element.mk > 20 || element.mk == 3) && (Mdata.date.getJulian() > element.depositionDate.getJulian());
+	};
+
+	// Lambda: Calculate the age fraction of a layer
+	auto calculateAgeFraction = [](const ElementData& element, const ElementData& surfaceElement, const ElementData& soilElement) {
+		const double surfaceDate = surfaceElement.depositionDate.getJulian();
+		const double currentLayerDate = element.depositionDate.getJulian();
+		const double firstSnowDate = soilElement.depositionDate.getJulian();
+
+		if (surfaceDate <= firstSnowDate) return 0.0;
+		return std::max(0.0, (surfaceDate - currentLayerDate) / (surfaceDate - firstSnowDate));
+	};
+
+	// Lambda: Reset layer properties after correction
+	auto resetLayerProperties = [](ElementData& element) {
+		element.E = element.Eps = element.dEps = element.Eps_e = element.Eps_v = element.S = 0.0;
+	};
+	///////////////////////////////////////////////////// End of the Lambda functions
+
+	// Calculate the correction factor and total correction
+	dhs_corr = measuredSnowHeight - computedSnowHeight;
+	double sumTotalCorrection = 0.0;
+	for (size_t ii = SoilNode; ii < nE; ++ii) {
+		if (isLayerEligibleForCorrection(Edata[ii])) {
+			const double ageFraction = calculateAgeFraction(Edata[ii], Edata[nE - 1], Edata[SoilNode]);
+			sumTotalCorrection += Edata[ii].L * (1.0 - sqrt(ageFraction));
+		}
+	}
+
+	if (sumTotalCorrection <= 0.0) {
+		dhs_corr = 0.0;
+		return;
+	}
+
+	const double correctionFactor = dhs_corr / sumTotalCorrection;
+
+	// Apply correction to eligible layers
+	double cumulativeLengthChange = 0.0;
+	for (size_t ii = SoilNode; ii < nE; ++ii) {
+		if (isLayerEligibleForCorrection(Edata[ii])) {
+			const double ageFraction = calculateAgeFraction(Edata[ii], Edata[nE - 1], Edata[SoilNode]);
+			const double deltaLength = Edata[ii].L * std::max(-0.9, std::min(0.9, correctionFactor * (1.0 - sqrt(ageFraction))));
+
+			cumulativeLengthChange += deltaLength;
+			Ndata[ii + 1].z += cumulativeLengthChange + Ndata[ii + 1].u;
+			Ndata[ii + 1].u = 0.0;
+
+			mass_corr += deltaLength * Edata[ii].Rho;
+			Edata[ii].M += deltaLength * Edata[ii].Rho;
+			assert(Edata[ii].M >= 0.0); // Ensure mass remains non-negative
+
+			Edata[ii].L0 = Edata[ii].L += deltaLength;
+			resetLayerProperties(Edata[ii]);
+		}
+	}
+
+	if (prn_check) {
+		prn_msg(__FILE__, __LINE__, "msg+", Mdata.date,
+				"Correction due to assumed settling error, measured_hs=%.2f m computed_hs=%.2f m mass_corr=%.2f cm",
+				measuredSnowHeight, computedSnowHeight, mass_corr);
+	}
+
+	// Update the overall snow height
+	cH = Ndata[nE].z + Ndata[nE].u;
 }
 
 
