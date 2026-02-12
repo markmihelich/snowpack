@@ -53,19 +53,19 @@ class Meteo {
 		Meteo& operator=(const Meteo& mt); ///<Assignement operator
 		virtual ~Meteo();
 
-		void editMeteoData(mio::MeteoData& md);
-		bool validMeteoData(const mio::MeteoData& md, const std::string& StationName, const unsigned int& nslopes);
+		void editMeteoData(mio::MeteoData& md) const;
+		bool validMeteoData(const mio::MeteoData& md, const std::string& StationName, const unsigned int& nslopes) const;
 		void copyMeteoData(const mio::MeteoData& md, CurrentMeteo& Mdata,
-		                   const double& prevailing_wind_dir, bool &iswr_is_net);
-		double getHS_last3hours(mio::IOManager &io, const mio::Date& current_date);
+		                   const double& prevailing_wind_dir, bool &iswr_is_net) const;
+		static double getHS_last3hours(mio::IOManager &io, const mio::Date& current_date);
 		
-		void setShortWave(CurrentMeteo& Mdata, const SnowStation& Xdata, const bool& iswr_is_net);
+		static void setShortWave(CurrentMeteo& Mdata, const SnowStation& Xdata, const bool& iswr_is_net);
 		void dataForCurrentTimeStep(CurrentMeteo& Mdata, SurfaceFluxes& surfFluxes, std::vector<SnowStation>& vecXdata,
 									const Slope& slope, SnowpackConfig& cfg,
 									mio::SunObject &sun,
 									double& precip, const double& lw_in, const double hs_a3hl6,
 									double& tot_mass_in,
-									const bool& iswr_is_net, Meteo &meteo);
+									const bool& iswr_is_net);
 		
 		static void projectPrecipitations(const double& SlopeAngle, double& precips, double& hs);
 		static bool compHSrate(CurrentMeteo& Mdata, const SnowStation& vecXdata, const double& hs_a3hl6);

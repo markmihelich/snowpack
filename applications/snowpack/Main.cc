@@ -343,7 +343,6 @@ inline void real_main (int argc, char *argv[])
 	SnowpackConfig cfg(cfgfile);
 	cfg.checkStandaloneKeys(mode); //perform some consistency checks on the configuration
 	cfg.addStandaloneKeys(mode); //add special keys to run Snowpack standalone
-	Meteo meteo(cfg);
 
 	mio::Timer meteoRead_timer;
 	mio::Timer run_timer;
@@ -412,6 +411,7 @@ inline void real_main (int argc, char *argv[])
 	// START LOOP OVER ALL STATIONS
 	bool write_forcing = cfg.get("WRITE_PROCESSED_METEO", "Output"); //it will be set to false once it has been done
 	for (size_t i_stn=0; i_stn<vecStationIDs.size(); i_stn++) {
+		Meteo meteo(cfg);
 		cout << endl;
 		prn_msg(__FILE__, __LINE__, "msg-", mio::Date(), "Run on meteo station %s", vecStationIDs[i_stn].c_str());
 		run_timer.reset();
@@ -538,7 +538,7 @@ inline void real_main (int argc, char *argv[])
 				slope.setSlope(slope_sequence, vecXdata, Mdata.dw_drift);
 				meteo.dataForCurrentTimeStep(Mdata, surfFluxes, vecXdata, slope, tmpcfg,
                                        sun, cumsum.precip, lw_in, hs_a3hl6,
-                                       tot_mass_in, iswr_is_net, meteo);
+                                       tot_mass_in, iswr_is_net);
 
 				// Store ea from main slope to be used on the virtual slopes (in case it was modified in copyMeteoData or dataForCurrentTimeStep)
 				if (slope.sector == slope.mainStation) vecMyMeteo[i_stn]("EA") = Mdata.ea;

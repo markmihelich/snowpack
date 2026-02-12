@@ -555,7 +555,7 @@ void Meteo::radiationOnSlope(const SnowStation &sector, const mio::SunObject &su
 	surfFluxes.sw_diff += Mdata.diff;
 }
 
-void Meteo::editMeteoData(mio::MeteoData& md)
+void Meteo::editMeteoData(mio::MeteoData& md) const
 { //HACK: these should be handled by DataGenerators
 	if (md(MeteoData::PSUM_PH)==IOUtils::nodata) {
 		const double ta = md(MeteoData::TA);
@@ -578,7 +578,7 @@ void Meteo::editMeteoData(mio::MeteoData& md)
 }
 
 // Return true if snowpack can compute the next timestep, else false
-bool Meteo::validMeteoData(const mio::MeteoData& md, const std::string& StationName, const unsigned int& nslopes)
+bool Meteo::validMeteoData(const mio::MeteoData& md, const std::string& StationName, const unsigned int& nslopes) const
 {
 	bool miss_ta=false, miss_tsg=false, miss_rh=false, miss_precip=false, miss_splitting=false, miss_hs=false;
 	bool miss_rad=false, miss_ea=false, miss_wind=false, miss_drift=false, miss_adv=false;
@@ -632,7 +632,7 @@ bool Meteo::validMeteoData(const mio::MeteoData& md, const std::string& StationN
 }
 
 void Meteo::copyMeteoData(const mio::MeteoData& md, CurrentMeteo& Mdata,
-                   const double& prevailing_wind_dir, bool &iswr_is_net)
+                   const double& prevailing_wind_dir, bool &iswr_is_net) const
 {
 	Mdata.date   = Date::rnd(md.date, 1);
 	Mdata.ta     = md(MeteoData::TA);
@@ -771,7 +771,7 @@ void Meteo::dataForCurrentTimeStep(CurrentMeteo& Mdata, SurfaceFluxes& surfFluxe
                             SunObject &sun,
                             double& precip, const double& lw_in, const double hs_a3hl6,
                             double& tot_mass_in,
-                            const bool& iswr_is_net, Meteo &meteo)
+                            const bool& iswr_is_net)
 {
 	SnowStation &currentSector = vecXdata[slope.sector]; //alias: the current station
 	const bool isMainStation = (slope.sector == slope.mainStation);
@@ -805,33 +805,33 @@ void Meteo::dataForCurrentTimeStep(CurrentMeteo& Mdata, SurfaceFluxes& surfFluxe
 
 	if (isMainStation) {
 		// Check for growing grass
-		if (!meteo.compHSrate(Mdata, currentSector, hs_a3hl6))
+		if (!compHSrate(Mdata, currentSector, hs_a3hl6))
 			cfg.addKey("DETECT_GRASS", "SnowpackAdvanced", "false");
 
 		// Set iswr/rswr and measured albedo
 		setShortWave(Mdata, currentSector, iswr_is_net);
-		meteo.compRadiation(currentSector, sun, cfg, Mdata);
+		compRadiation(currentSector, sun, cfg, Mdata);
 	} else { // Virtual slope
 		cfg.addKey("CHANGE_BC", "Snowpack", "false");
 		cfg.addKey("MEAS_TSS", "Snowpack", "false");
 		Mdata.tss = Constants::undefined;
 		Mdata.lw_net = Constants::undefined;
 		cfg.addKey("ENFORCE_MEASURED_SNOW_HEIGHTS", "Snowpack", "true");
-		enforce_snow_height = true;
+		//enforce_snow_height = true;
 		cfg.addKey("DETECT_GRASS", "SnowpackAdvanced", "false");
 	}
 
 	// Project irradiance on slope; take care of measured snow depth and/or precipitations too
 	// HACK: //Call compRadiation before using sw_mode, since it could be reset in compRadiation!
 	if (!perp_to_slope) {
-		meteo.radiationOnSlope(currentSector, sun, Mdata, surfFluxes);
+		radiationOnSlope(currentSector, sun, Mdata, surfFluxes);
 		if ( ((sw_mode == "REFLECTED") || (sw_mode == "BOTH"))
 			&& (currentSector.meta.getSlopeAngle() > Constants::min_slope_angle)) { // Do not trust blindly measured RSWR on slopes
 			cfg.addKey("SW_MODE", "Snowpack", "INCOMING"); // as Mdata.iswr is the sum of dir_slope and diff
-			sw_mode = "INCOMING";
+			//sw_mode = "INCOMING";
 		}
 		if (Mdata.psum != mio::IOUtils::nodata) {
-			meteo.projectPrecipitations(currentSector.meta.getSlopeAngle(), Mdata.psum, Mdata.hs);
+			projectPrecipitations(currentSector.meta.getSlopeAngle(), Mdata.psum, Mdata.hs);
 		}
 	}
 
@@ -846,7 +846,7 @@ void Meteo::dataForCurrentTimeStep(CurrentMeteo& Mdata, SurfaceFluxes& surfFluxe
 	bool adjust_height_of_wind_value;
 	cfg.getValue("ADJUST_HEIGHT_OF_WIND_VALUE", "SnowpackAdvanced", adjust_height_of_wind_value);
 	// Find the Wind Profile Parameters, w/ or w/o canopy; take care of canopy
-	meteo.compMeteo(Mdata, currentSector, true, adjust_height_of_wind_value);
+	compMeteo(Mdata, currentSector, true, adjust_height_of_wind_value);
 
 	if (isMainStation) {
 		// Update precipitation memory of main station
