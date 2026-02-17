@@ -411,7 +411,6 @@ inline void real_main (int argc, char *argv[])
 	// START LOOP OVER ALL STATIONS
 	bool write_forcing = cfg.get("WRITE_PROCESSED_METEO", "Output"); //it will be set to false once it has been done
 	for (size_t i_stn=0; i_stn<vecStationIDs.size(); i_stn++) {
-		Meteo meteo(cfg);
 		cout << endl;
 		prn_msg(__FILE__, __LINE__, "msg-", mio::Date(), "Run on meteo station %s", vecStationIDs[i_stn].c_str());
 		run_timer.reset();
@@ -433,6 +432,7 @@ inline void real_main (int argc, char *argv[])
 
 		// Create meteo data object to hold interpolated current time steps
 		CurrentMeteo Mdata(cfg);
+		Meteo meteo(cfg); //this is "only" to transform the input data, stability corrections will be done by another instance of Meteo within Snowpack.cc
 		// To collect surface exchange data for output
 		SurfaceFluxes surfFluxes/*(number_of_solutes)*/;
 		// Boundary condition (fluxes)

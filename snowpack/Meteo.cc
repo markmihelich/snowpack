@@ -316,7 +316,7 @@ void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const bool& 
 	static const unsigned int max_iter = 100;
 
 	//Adapting the roughness length value depending on the presence or absence of snow
-	const double rough_len = ((Xdata.cH - Xdata.Ground) > 0.03)? roughness_length : Xdata.BareSoil_z0;
+	Mdata.z0 = ((Xdata.cH - Xdata.Ground) > 0.03)? roughness_length : Xdata.BareSoil_z0;;
 
 	// Ideal approximation of pressure and vapor pressure
 	const double p0 = Atmosphere::stdAirPressure(Xdata.meta.position.getAltitude());
@@ -342,7 +342,7 @@ void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const bool& 
 	// initial guess (neutral)
 	static const double eps1 = 1.e-3;
 	double psi_m = 0., psi_s = 0.;
-	const double z_ratio = log((zref - d_pump) / rough_len);
+	const double z_ratio = log((zref - d_pump) / Mdata.z0);
 	double ustar_old, ustar = Constants::karman * vw / (z_ratio - psi_m); //at first, psi_m=0
 	unsigned int iter = 0;
 	do {
@@ -364,7 +364,6 @@ void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const bool& 
 		prn_msg(__FILE__, __LINE__, "wrn", Mdata.date,
 		        "Stability correction did not converge (azi=%.0lf, slope=%.0lf) --> assume neutral",
 		        Xdata.meta.getAzimuth(), Xdata.meta.getSlopeAngle());
-		Mdata.z0 = rough_len;
 		Mdata.ustar = Constants::karman * vw / z_ratio;
 		Mdata.psi_s = 0.;
 		return;
@@ -372,7 +371,6 @@ void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const bool& 
 
 	// Save the values in the global Mdata data structure to use it later
 	Mdata.ustar = Constants::karman * vw / (z_ratio - psi_m);
-	Mdata.z0 = rough_len;
 	Mdata.psi_s = psi_s;
 }
 
