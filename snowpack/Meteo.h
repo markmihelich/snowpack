@@ -88,7 +88,7 @@ class Meteo {
 
 		Canopy canopy;
 		mio::DataGenerator *dataGenerator; ///< pointer so we don't have to construct an expensive object if not needed
-		double roughness_length; ///< Initial estimate of the roughness length for the site; will be adjusted iteratively, default value and operational mode: 0.002 m
+		double roughness_length; ///< Initial estimate of the snow roughness length for the site; will be adjusted iteratively, default value and operational mode: 0.002 m
 		double height_of_wind_value; ///< Define the heights of the meteo measurements above ground (m). Required for surface energy exchange computation and for drifting and blowing snow.
 		double thresh_rain; ///< If no datagenerator has been configured, rain only for air temperatures warmer than threshold (degC)
 		double wind_scaling_factor; ///< Used to scale wind for blowing and drifting snowpack (from statistical analysis)

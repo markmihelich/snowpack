@@ -113,7 +113,7 @@ class CurrentMeteo {
 		double vw_drift; ///< Wind velocity for blowing and drifting snow (operational: wind ridge station)
 		double dw_drift; ///< Wind direction of blowing and drifting snow (operational: wind ridge station)
 		double ustar;    ///< The friction velocity (m s-1) computed in mt_MicroMet() and also used later for the MeteoHeat fluxes
-		double z0;       ///< The roughness length computed in SnowDrift and also used later for the MeteoHeat fluxes (m)
+		double z0;       ///< The snow roughness length computed in SnowDrift and also used later for the MeteoHeat fluxes (m)
 		double psi_s;    ///< Stability correction for scalar heat fluxes
 		double iswr;     ///< Incoming SHORTWAVE radiation (W m-2)
 		double rswr;     ///< Reflected SHORTWAVE radiation (W m-2) divide this value by the ALBEDO to get iswr
