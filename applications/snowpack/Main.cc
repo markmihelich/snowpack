@@ -367,7 +367,7 @@ inline void real_main (int argc, char *argv[])
 	const std::string outpath = cfg.get("METEOPATH", "Output");
 	const bool useSoilLayers = cfg.get("SNP_SOIL", "Snowpack");
 	const bool useCanopyModel = cfg.get("CANOPY", "Snowpack");
-	
+
 	int nSolutes = Constants::iundefined;
 	cfg.getValue("NUMBER_OF_SOLUTES", "Input", nSolutes, mio::IOUtils::nothrow);
 	if (nSolutes > 0) SnowStation::number_of_solutes = static_cast<short unsigned int>(nSolutes);
@@ -432,7 +432,7 @@ inline void real_main (int argc, char *argv[])
 
 		// Create meteo data object to hold interpolated current time steps
 		CurrentMeteo Mdata(cfg);
-		Meteo meteo(cfg); //this is "only" to transform the input data, stability corrections will be done by another instance of Meteo within Snowpack.cc
+		Meteo meteo(cfg);
 		// To collect surface exchange data for output
 		SurfaceFluxes surfFluxes/*(number_of_solutes)*/;
 		// Boundary condition (fluxes)
@@ -510,8 +510,8 @@ inline void real_main (int argc, char *argv[])
 				cfg.addKey("METEO_STEP_LENGTH", "Snowpack", ss2.str());
 			}
 			meteoRead_timer.stop();
-			meteo.editMeteoData(vecMyMeteo[i_stn]);
-			if (!meteo.validMeteoData(vecMyMeteo[i_stn], vecStationIDs[i_stn], slope.nSlopes)) {
+			Mdata.editMeteoData(vecMyMeteo[i_stn]);
+			if (!Mdata.validMeteoData(vecMyMeteo[i_stn], vecStationIDs[i_stn], slope.nSlopes)) {
 				prn_msg(__FILE__, __LINE__, "msg-", current_date, "No valid data for station %s on [%s]",
 				        vecStationIDs[i_stn].c_str(), current_date.toString(mio::Date::ISO).c_str());
 				current_date -= mn_ctrl.calculation_step_length/1440;
@@ -520,10 +520,10 @@ inline void real_main (int argc, char *argv[])
 
 			//determine which outputs will have to be done
 			mn_ctrl.getOutputControl(current_date, vecSSdata[slope.mainStation].profileDate);
-			
+
 			//Radiation data
 			sun.setDate(current_date.getJulian(), current_date.getTimeZone());
-			const double hs_a3hl6 = meteo.getHS_last3hours(io, current_date);
+			const double hs_a3hl6 = Mdata.getHS_last3hours(io, current_date);
 
 			// START LOOP OVER ASPECTS
 			for (unsigned int slope_sequence=0; slope_sequence<slope.nSlopes; slope_sequence++) {
@@ -531,14 +531,22 @@ inline void real_main (int argc, char *argv[])
 				SnowpackConfig tmpcfg(cfg);
 
 				//fill Snowpack internal structure with forcing data
-				bool iswr_is_net = false;
-				meteo.copyMeteoData(vecMyMeteo[i_stn], Mdata, slope.prevailing_wind_dir, iswr_is_net);
+				Mdata.copyMeteoData(vecMyMeteo[i_stn], slope.prevailing_wind_dir);
 				Mdata.copySnowTemperatures(vecMyMeteo[i_stn], slope_sequence);
 				Mdata.copySolutes(vecMyMeteo[i_stn], SnowStation::number_of_solutes);
 				slope.setSlope(slope_sequence, vecXdata, Mdata.dw_drift);
-				meteo.dataForCurrentTimeStep(Mdata, surfFluxes, vecXdata, slope, tmpcfg,
+				Mdata.dataForCurrentTimeStep(surfFluxes, vecXdata, slope, tmpcfg,
                                        sun, cumsum.precip, lw_in, hs_a3hl6,
-                                       tot_mass_in, iswr_is_net);
+                                       tot_mass_in);
+
+				//HACK do not call compMeteo() from dataForCurrentTimeStep() but explicitely here.
+				// adjust_height_of_wind_value can be a member of Meteo so it is not always read again from cfg
+				// but we still need to support re-reading ADJUST_HEIGHT_OF_WIND_VALUE from cfg at each call (useful for A3D)
+				// -> set a default value from cfg once and have two calls, with and w/o this adjust_height_of_wind_value bool
+				// Meteo is only instanciated once more in Snowpack.cc when doing sub-timesteps (to redo atmospheric stability)
+				//meteo.compMeteo(Mdata, currentSector, true, adjust_height_of_wind_value);
+				// Find the Wind Profile Parameters, w/ or w/o canopy; take care of canopy
+				meteo.compMeteo(Mdata, vecXdata[slope.sector], true);
 
 				// Store ea from main slope to be used on the virtual slopes (in case it was modified in copyMeteoData or dataForCurrentTimeStep)
 				if (slope.sector == slope.mainStation) vecMyMeteo[i_stn]("EA") = Mdata.ea;
