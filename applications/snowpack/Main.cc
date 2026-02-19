@@ -536,10 +536,9 @@ inline void real_main (int argc, char *argv[])
 				Mdata.copySolutes(vecMyMeteo[i_stn], SnowStation::number_of_solutes);
 				slope.setSlope(slope_sequence, vecXdata, Mdata.dw_drift);
 				Mdata.dataForCurrentTimeStep(surfFluxes, vecXdata, slope, tmpcfg,
-                                       sun, cumsum.precip, lw_in, hs_a3hl6,
-                                       tot_mass_in);
+                                       sun, cumsum.precip, lw_in, hs_a3hl6, tot_mass_in);
 
-				// Find the Wind Profile Parameters, w/ or w/o canopy; take care of canopy
+				// Find the Wind Profile Parameters, w/o canopy; take care of canopy
 				meteo.compMeteo(Mdata, vecXdata[slope.sector], true);
 
 				// Store ea from main slope to be used on the virtual slopes (in case it was modified in copyMeteoData or dataForCurrentTimeStep)

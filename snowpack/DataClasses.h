@@ -895,8 +895,7 @@ class CurrentMeteo {
 
 		void editMeteoData(mio::MeteoData& md) const;
 		bool validMeteoData(const mio::MeteoData& md, const std::string& StationName, const unsigned int& nslopes) const;
-		void setMeteoData(const mio::MeteoData& md,
-		                   const double& prevailing_wind_dir);
+		void setMeteoData(const mio::MeteoData& md, const double& prevailing_wind_dir);
 		static double getHS_last3hours(mio::IOManager &io, const mio::Date& current_date);
 
 		void dataForCurrentTimeStep(SurfaceFluxes& surfFluxes, std::vector<SnowStation>& vecXdata,
