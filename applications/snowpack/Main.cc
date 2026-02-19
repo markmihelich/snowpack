@@ -531,7 +531,7 @@ inline void real_main (int argc, char *argv[])
 				SnowpackConfig tmpcfg(cfg);
 
 				//fill Snowpack internal structure with forcing data
-				Mdata.copyMeteoData(vecMyMeteo[i_stn], slope.prevailing_wind_dir);
+				Mdata.setMeteoData(vecMyMeteo[i_stn], slope.prevailing_wind_dir);
 				Mdata.copySnowTemperatures(vecMyMeteo[i_stn], slope_sequence);
 				Mdata.copySolutes(vecMyMeteo[i_stn], SnowStation::number_of_solutes);
 				slope.setSlope(slope_sequence, vecXdata, Mdata.dw_drift);
@@ -539,12 +539,6 @@ inline void real_main (int argc, char *argv[])
                                        sun, cumsum.precip, lw_in, hs_a3hl6,
                                        tot_mass_in);
 
-				//HACK do not call compMeteo() from dataForCurrentTimeStep() but explicitely here.
-				// adjust_height_of_wind_value can be a member of Meteo so it is not always read again from cfg
-				// but we still need to support re-reading ADJUST_HEIGHT_OF_WIND_VALUE from cfg at each call (useful for A3D)
-				// -> set a default value from cfg once and have two calls, with and w/o this adjust_height_of_wind_value bool
-				// Meteo is only instanciated once more in Snowpack.cc when doing sub-timesteps (to redo atmospheric stability)
-				//meteo.compMeteo(Mdata, currentSector, true, adjust_height_of_wind_value);
 				// Find the Wind Profile Parameters, w/ or w/o canopy; take care of canopy
 				meteo.compMeteo(Mdata, vecXdata[slope.sector], true);
 

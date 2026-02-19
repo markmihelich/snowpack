@@ -3539,16 +3539,8 @@ void CurrentMeteo::copySolutes(const mio::MeteoData& md, const size_t& i_number_
 	}
 }
 
-
-
-
-
-
-
-
 /**
  * @brief Compute measured snow depth change rate to detect growing grass (canopy) vs. snowfall on bare ground
- * @param Mdata Current meteorological data
  * @param Xdata Snow station data
  * @param hs_a3hl6 snow depth average from t_now - 6 h to t_now - 3 h
  * @return whether grass should be detected
@@ -3578,7 +3570,6 @@ bool CurrentMeteo::compHSrate(const SnowStation& Xdata, const double& hs_a3hl6)
  * @param station Snow station data
  * @param sun Sun object
  * @param cfg Snowpack configuration
- * @param Mdata Current meteorological data
  */
 void CurrentMeteo::compRadiation(const SnowStation &station, mio::SunObject &sun, SnowpackConfig &cfg)
 {
@@ -3658,7 +3649,6 @@ void CurrentMeteo::compRadiation(const SnowStation &station, mio::SunObject &sun
  * @brief Projects radiation on slope
  * @param[in] sector Snow station data
  * @param[in] sun Sun object
- * @param Mdata Current meteorological data
  * @param surfFluxes Surface fluxes
  */
 void CurrentMeteo::radiationOnSlope(const SnowStation &sector, const mio::SunObject &sun, SurfaceFluxes &surfFluxes)
@@ -3760,9 +3750,7 @@ bool CurrentMeteo::validMeteoData(const mio::MeteoData& md, const std::string& S
 	return true;
 }
 
-//TODO rename into "setMeteoData"
-void CurrentMeteo::copyMeteoData(const mio::MeteoData& md,
-                   const double& prevailing_wind_dir)
+void CurrentMeteo::setMeteoData(const mio::MeteoData& md, const double& prevailing_wind_dir)
 {
 	date   = Date::rnd(md.date, 1);
 	ta     = md(MeteoData::TA);
@@ -3862,9 +3850,7 @@ double CurrentMeteo::getHS_last3hours(mio::IOManager &io, const mio::Date& curre
  * one of iswr/rswr is provided, compute the other one based on Xdata.Albedo. If the provided iswr is
  * actually a net short wave radiation, compute iswr and rswr based on Xdata.Albedo.
  * @note This should only be done for flat field or single slope station
- * @param[in] Mdata Current meteorological forcings
  * @param[in] Xdata Snow station
- * @param[in] iswr_is_net If set to true, this means that iswr actually contains net short wave radiation
  */
 void CurrentMeteo::setShortWave(const SnowStation& Xdata)
 {
@@ -3896,13 +3882,13 @@ void CurrentMeteo::setShortWave(const SnowStation& Xdata)
  * @brief Projects precipitations and snow height perpendicular to slope
  * @param[in] slope_angle Slope angle in degrees.
  * @param precips Precipitation in kg/m².
- * @param hs Snow height in meters.
+ * @param i_hs Snow height in meters.
  */
-void CurrentMeteo::projectPrecipitations(const double& slope_angle, double& precips, double& hs)
+void CurrentMeteo::projectPrecipitations(const double& slope_angle, double& precips, double& i_hs)
 {
 	const double cos_sl = cos(slope_angle*mio::Cst::to_rad);
 	precips *= cos_sl;
-	if (hs != IOUtils::nodata) hs *= cos_sl;
+	if (i_hs != IOUtils::nodata) i_hs *= cos_sl;
 }
 
 
@@ -4035,7 +4021,6 @@ void CurrentMeteo::dataForCurrentTimeStep(SurfaceFluxes& surfFluxes, std::vector
 }
 
 
-//HACK add new members!!
 std::ostream& operator<<(std::ostream& os, const CurrentMeteo& data)
 {
 	os << data.date;
@@ -4123,7 +4108,6 @@ std::ostream& operator<<(std::ostream& os, const CurrentMeteo& data)
 }
 
 
-//HACK add new members!!
 std::istream& operator>>(std::istream& is, CurrentMeteo& data)
 {
 	is >> data.date;

@@ -530,7 +530,7 @@ inline void real_main (int argc, char *argv[])
 				SnowpackConfig tmpcfg(cfg);
 
 				//fill Snowpack internal structure with forcing data
-				Mdata.copyMeteoData(vecMyMeteo[i_stn], slope.prevailing_wind_dir);
+				Mdata.setMeteoData(vecMyMeteo[i_stn], slope.prevailing_wind_dir);
 				Mdata.copySnowTemperatures(vecMyMeteo[i_stn], slope_sequence);
 				Mdata.copySolutes(vecMyMeteo[i_stn], SnowStation::number_of_solutes);
 				slope.setSlope(slope_sequence, vecXdata, Mdata.dw_drift);

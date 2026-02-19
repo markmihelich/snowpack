@@ -893,30 +893,15 @@ class CurrentMeteo {
 		void copySnowTemperatures(const mio::MeteoData& md, const unsigned int& current_slope);
 		void copySolutes(const mio::MeteoData& md, const size_t& i_number_of_solutes);
 
-
-
-		//HACK some methods could be private
 		void editMeteoData(mio::MeteoData& md) const;
 		bool validMeteoData(const mio::MeteoData& md, const std::string& StationName, const unsigned int& nslopes) const;
-		void copyMeteoData(const mio::MeteoData& md,
+		void setMeteoData(const mio::MeteoData& md,
 		                   const double& prevailing_wind_dir);
 		static double getHS_last3hours(mio::IOManager &io, const mio::Date& current_date);
 
-		void setShortWave(const SnowStation& Xdata);
 		void dataForCurrentTimeStep(SurfaceFluxes& surfFluxes, std::vector<SnowStation>& vecXdata,
-									const Slope& slope, SnowpackConfig& cfg,
-									mio::SunObject &sun,
-									double& precip, const double& lw_in, const double hs_a3hl6,
-									double& tot_mass_in);
-		bool compHSrate(const SnowStation& vecXdata, const double& hs_a3hl6);
-		void compRadiation(const SnowStation &station, mio::SunObject &sun, SnowpackConfig &cfg);
-		void radiationOnSlope(const SnowStation &sector, const mio::SunObject &sun, SurfaceFluxes &surfFluxes);
-		static void projectPrecipitations(const double& SlopeAngle, double& precips, double& hs);
-
-
-
-
-
+									const Slope& slope, SnowpackConfig& cfg, mio::SunObject &sun,
+									double& precip, const double& lw_in, const double hs_a3hl6, double& tot_mass_in);
 
 		const std::string toString() const;
 		friend std::ostream& operator<<(std::ostream& os, const CurrentMeteo& data);
@@ -966,6 +951,11 @@ class CurrentMeteo {
 		bool poor_ea;              ///< when ilwr has not been measured nor parametrized in good conditions, it could be redone later on
 
 	private:
+		void setShortWave(const SnowStation& Xdata);
+		bool compHSrate(const SnowStation& vecXdata, const double& hs_a3hl6);
+		void compRadiation(const SnowStation &station, mio::SunObject &sun, SnowpackConfig &cfg);
+		void radiationOnSlope(const SnowStation &sector, const mio::SunObject &sun, SurfaceFluxes &surfFluxes);
+		static void projectPrecipitations(const double& SlopeAngle, double& precips, double& i_hs);
 		size_t getNumberMeasTemperatures(const mio::MeteoData& md);
 
 		//mio::DataGenerator *dataGenerator; ///< pointer so we don't have to construct an expensive object if not needed
