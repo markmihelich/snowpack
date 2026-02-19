@@ -28,15 +28,15 @@
 
 #include <snowpack/SnowpackConfig.h>
 #include <snowpack/vanGenuchten.h>
-class SeaIce;	//forward declaration to prevent include loop
-class CurrentMeteo; //forward declaration to prevent loop
-
 #include <snowpack/Constants.h>
 #include <meteoio/MeteoIO.h>
 
 #include <string>
 #include <vector>
 #include <functional>
+
+class SeaIce;	//forward declaration to prevent include loop
+class CurrentMeteo; //forward declaration to prevent loop
 
 /// @brief The 3 different phases in the matrix
 enum {
@@ -968,7 +968,8 @@ class CurrentMeteo {
 	private:
 		size_t getNumberMeasTemperatures(const mio::MeteoData& md);
 
-		mio::DataGenerator *dataGenerator; ///< pointer so we don't have to construct an expensive object if not needed
+		//mio::DataGenerator *dataGenerator; ///< pointer so we don't have to construct an expensive object if not needed
+		std::unique_ptr<mio::DataGenerator> dataGenerator; ///< pointer so we don't have to construct an expensive object if not needed
 		std::vector<double> fixedPositions; ///< Positions of fixed snow/soil temperatures (m)
 		double minDepthSubsurf;             ///< Sensor must be covered by minDepthSubsurf (m) to be output
 		size_t maxNumberMeasTemperatures;   ///< Max allowed number of measured snow/soil temperatures, depending on variant

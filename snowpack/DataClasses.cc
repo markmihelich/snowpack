@@ -35,6 +35,7 @@
 #include <iomanip>
 #include <sstream>
 #include <assert.h>
+#include <memory>
 
 using namespace mio;
 using namespace std;
@@ -3362,12 +3363,13 @@ CurrentMeteo::CurrentMeteo()
           iswr(0.), rswr(0.), mAlbedo(0.), diff(0.), dir_h(0.), elev(0.), ea(0.), lw_net(IOUtils::nodata), tss(0.), tss_a12h(0.), tss_a24h(0.), ts0(0.),
           psum(0.), psum_ph(IOUtils::nodata), psum_tech(IOUtils::nodata), hs(0.), hs_a3h(0.), hs_rate(0.), geo_heat(IOUtils::nodata), adv_heat(IOUtils::nodata),
           ts(), zv_ts(), conc(SnowStation::number_of_solutes, 0.), rho_hn(IOUtils::nodata), rime_hn(0.), lwc_hn(0.), poor_ea(false),
-          dataGenerator(nullptr), fixedPositions(), minDepthSubsurf(), maxNumberMeasTemperatures(),
+          dataGenerator(), fixedPositions(), minDepthSubsurf(), maxNumberMeasTemperatures(),
           numberMeasTemperatures(mio::IOUtils::unodata), numberFixedRates(),
           height_of_wind_value(0.),
           thresh_rain(0.),
           wind_scaling_factor(1.),
           variant(), sw_mode(),
+          useCanopyModel(false),
           enforce_snow_height(false),
           advective_heat(false),
           soil_flux(false),
@@ -3383,7 +3385,7 @@ CurrentMeteo::CurrentMeteo(const SnowpackConfig& cfg)
           iswr(0.), rswr(0.), mAlbedo(0.), diff(0.), dir_h(0.), elev(0.), ea(0.), lw_net(IOUtils::nodata), tss(0.), tss_a12h(0.), tss_a24h(0.), ts0(0.),
           psum(0.), psum_ph(IOUtils::nodata), psum_tech(IOUtils::nodata), hs(0.), hs_a3h(0.), hs_rate(0.), geo_heat(IOUtils::nodata), adv_heat(IOUtils::nodata),
           ts(), zv_ts(), conc(SnowStation::number_of_solutes, 0.), rho_hn(IOUtils::nodata), rime_hn(0.), lwc_hn(0.), poor_ea(false),
-          dataGenerator(nullptr), fixedPositions(),
+          dataGenerator(), fixedPositions(),
           minDepthSubsurf(cfg.get("MIN_DEPTH_SUBSURF", "SnowpackAdvanced")),
           maxNumberMeasTemperatures(cfg.get("MAX_NUMBER_MEAS_TEMPERATURES", "SnowpackAdvanced")),
           numberMeasTemperatures(mio::IOUtils::unodata),
@@ -3630,7 +3632,10 @@ void CurrentMeteo::compRadiation(const SnowStation &station, mio::SunObject &sun
 
 	//if needed and possible, recompute ilwr and ea now that we have a good iswr (computed from rswr with a good parametrized albedo)
 	if (poor_ea) {
-		if (dataGenerator==nullptr) dataGenerator = new mio::DataGenerator(cfg, std::set<std::string>({"ILWR"}));
+		if (!dataGenerator) { //TODO rely on std::make_unique with c++14
+			dataGenerator.reset(new mio::DataGenerator(cfg, std::set<std::string>({"ILWR"})));
+		}
+		
 		mio::MeteoData md(date, station.meta);
 		md("TA") = ta;
 		md("TSS") = tss;
@@ -4083,6 +4088,8 @@ std::ostream& operator<<(std::ostream& os, const CurrentMeteo& data)
 	os.write(reinterpret_cast<const char*>(&data.rime_hn), sizeof(data.rime_hn));
 	os.write(reinterpret_cast<const char*>(&data.lwc_hn), sizeof(data.lwc_hn));
 	os.write(reinterpret_cast<const char*>(&data.poor_ea), sizeof(data.poor_ea));
+	
+	//os << data.dataGenerator;	//HACK how to do this with a pointer?
 
 	const size_t s_fixedPositions = data.fixedPositions.size();
 	os.write(reinterpret_cast<const char*>(&s_fixedPositions), sizeof(size_t));
@@ -4092,6 +4099,26 @@ std::ostream& operator<<(std::ostream& os, const CurrentMeteo& data)
 	os.write(reinterpret_cast<const char*>(&data.maxNumberMeasTemperatures), sizeof(data.maxNumberMeasTemperatures));
 	os.write(reinterpret_cast<const char*>(&data.numberMeasTemperatures), sizeof(data.numberMeasTemperatures));
 	os.write(reinterpret_cast<const char*>(&data.numberFixedRates), sizeof(data.numberFixedRates));
+	
+	os.write(reinterpret_cast<const char*>(&data.height_of_wind_value), sizeof(data.height_of_wind_value));
+	os.write(reinterpret_cast<const char*>(&data.thresh_rain), sizeof(data.thresh_rain));
+	os.write(reinterpret_cast<const char*>(&data.wind_scaling_factor), sizeof(data.wind_scaling_factor));
+	
+	const size_t s_variant = data.variant.size();
+	os.write(reinterpret_cast<const char*>(&s_variant), sizeof(size_t));
+	os.write(reinterpret_cast<const char*>(&data.variant[0]), static_cast<std::streamsize>(s_variant*sizeof(data.variant[0])));
+	const size_t s_sw_mode = data.sw_mode.size();
+	os.write(reinterpret_cast<const char*>(&s_sw_mode), sizeof(size_t));
+	os.write(reinterpret_cast<const char*>(&data.sw_mode[0]), static_cast<std::streamsize>(s_sw_mode*sizeof(data.sw_mode[0])));
+	
+	os.write(reinterpret_cast<const char*>(&data.useCanopyModel), sizeof(data.useCanopyModel));
+	os.write(reinterpret_cast<const char*>(&data.enforce_snow_height), sizeof(data.enforce_snow_height));
+	os.write(reinterpret_cast<const char*>(&data.advective_heat), sizeof(data.advective_heat));
+	os.write(reinterpret_cast<const char*>(&data.soil_flux), sizeof(data.soil_flux));
+	os.write(reinterpret_cast<const char*>(&data.force_sw_mode), sizeof(data.force_sw_mode));
+	os.write(reinterpret_cast<const char*>(&data.adjust_height_of_wind_value), sizeof(data.adjust_height_of_wind_value));
+	os.write(reinterpret_cast<const char*>(&data.iswr_is_net), sizeof(data.iswr_is_net));
+
 	return os;
 }
 
@@ -4152,6 +4179,8 @@ std::istream& operator>>(std::istream& is, CurrentMeteo& data)
 	is.read(reinterpret_cast<char*>(&data.rime_hn), sizeof(data.rime_hn));
 	is.read(reinterpret_cast<char*>(&data.lwc_hn), sizeof(data.lwc_hn));
 	is.read(reinterpret_cast<char*>(&data.poor_ea), sizeof(data.poor_ea));
+	
+	//is >> data.dataGenerator;	//HACK how to do this with a pointer?
 
 	size_t s_fixedPositions;
 	is.read(reinterpret_cast<char*>(&s_fixedPositions), sizeof(size_t));
@@ -4162,6 +4191,28 @@ std::istream& operator>>(std::istream& is, CurrentMeteo& data)
 	is.read(reinterpret_cast<char*>(&data.maxNumberMeasTemperatures), sizeof(data.maxNumberMeasTemperatures));
 	is.read(reinterpret_cast<char*>(&data.numberMeasTemperatures), sizeof(data.numberMeasTemperatures));
 	is.read(reinterpret_cast<char*>(&data.numberFixedRates), sizeof(data.numberFixedRates));
+	
+	
+	is.read(reinterpret_cast<char*>(&data.height_of_wind_value), sizeof(data.height_of_wind_value));
+	is.read(reinterpret_cast<char*>(&data.thresh_rain), sizeof(data.thresh_rain));
+	is.read(reinterpret_cast<char*>(&data.wind_scaling_factor), sizeof(data.wind_scaling_factor));
+	
+	size_t s_variant, s_sw_mode;
+	is.read(reinterpret_cast<char*>(&s_variant), sizeof(size_t));
+	data.variant.resize(s_variant);
+	is.read(reinterpret_cast<char*>(&data.variant[0]), static_cast<std::streamsize>(s_variant*sizeof(data.variant[0])));
+	is.read(reinterpret_cast<char*>(&s_sw_mode), sizeof(size_t));
+	data.sw_mode.resize(s_sw_mode);
+	is.read(reinterpret_cast<char*>(&data.sw_mode[0]), static_cast<std::streamsize>(s_sw_mode*sizeof(data.sw_mode[0])));
+	
+	is.read(reinterpret_cast<char*>(&data.useCanopyModel), sizeof(data.useCanopyModel));
+	is.read(reinterpret_cast<char*>(&data.enforce_snow_height), sizeof(data.enforce_snow_height));
+	is.read(reinterpret_cast<char*>(&data.advective_heat), sizeof(data.advective_heat));
+	is.read(reinterpret_cast<char*>(&data.soil_flux), sizeof(data.soil_flux));
+	is.read(reinterpret_cast<char*>(&data.force_sw_mode), sizeof(data.force_sw_mode));
+	is.read(reinterpret_cast<char*>(&data.adjust_height_of_wind_value), sizeof(data.adjust_height_of_wind_value));
+	is.read(reinterpret_cast<char*>(&data.iswr_is_net), sizeof(data.iswr_is_net));
+	
 	return is;
 }
 

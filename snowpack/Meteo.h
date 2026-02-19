@@ -49,8 +49,6 @@ class Meteo {
 		} ATM_STABILITY;
 
 		Meteo(const SnowpackConfig& i_cfg);
-		// Meteo(const Meteo& mt);
-		// Meteo& operator=(const Meteo& mt); ///<Assignement operator
 
 		void compMeteo(CurrentMeteo &Mdata, SnowStation &Xdata, const bool runCanopyModel);
 		void compMeteo(CurrentMeteo &Mdata, SnowStation &Xdata, const bool runCanopyModel, const bool i_adjust_height_of_wind_value);
