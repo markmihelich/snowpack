@@ -65,6 +65,8 @@ class Meteo {
 		static void MOStability(const ATM_STABILITY& use_stability, const double& ta_v, const double& t_surf_v, const double& t_surf,
 		                                       const double& zref, const double& vw, const double& z_ratio, double &ustar, double &psi_s, double &psi_m);
 		
+		double parametrizeSnowZ0(const SnowStation& Xdata, CurrentMeteo& Mdata) const;
+		
 		Canopy canopy;
 		const double roughness_length_dflt; ///< Initial estimate of the snow roughness length for the site; will be adjusted iteratively, default value and operational mode: 0.002 m
 		double height_of_wind_value; ///< Define the heights of the meteo measurements above ground (m). Required for surface energy exchange computation and for drifting and blowing snow.

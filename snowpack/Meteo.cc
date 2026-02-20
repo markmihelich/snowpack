@@ -133,6 +133,19 @@ void Meteo::RichardsonStability(const double& ta_v, const double& t_surf_v, cons
 	ustar = Constants::karman * vw / (z_ratio - psi_m);
 }
 
+double Meteo::parametrizeSnowZ0(const SnowStation& Xdata, CurrentMeteo& Mdata) const
+{
+	if (Mdata.sig_5GHz!=IOUtils::nodata) {
+		const double top_LWC = Xdata.averageFromTop(0.3, [](const ElementData& e) { return (e.theta[WATER]+e.theta[WATER_PREF]); });
+		if (top_LWC>0.01) {
+			const double z0 = exp( (Mdata.sig_5GHz + 18.0157) / 3.9510 );
+			return z0;
+		}
+	}
+
+	return roughness_length_dflt;
+}
+
 /**
  * @brief Monin-Obukhov stability correction.
  * @param use_stability Stability model to use.
@@ -330,15 +343,18 @@ void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const double
 void Meteo::compMeteo(CurrentMeteo &Mdata, SnowStation &Xdata, const bool runCanopyModel,
                      const bool i_adjust_height_of_wind_value)
 {
+	//Parametrize the roughness_length based on currentMeteo and SnowStation data
+	const double roughness_length = parametrizeSnowZ0(Xdata, Mdata);
+
 	// adjust_height_of_wind_value should be passed externally in order to allow to change it for each
 	// pixel in Alpine3D
 	bool canopy_status = true;
 	if (useCanopyModel && runCanopyModel) {	// The canopy model should not necessarily be called at every call to compMeteo
-		canopy_status = canopy.runCanopyModel(Mdata, Xdata, roughness_length_dflt, height_of_wind_value, i_adjust_height_of_wind_value);
+		canopy_status = canopy.runCanopyModel(Mdata, Xdata, roughness_length, height_of_wind_value, i_adjust_height_of_wind_value);
 	}
 
 	if (!(useCanopyModel) || canopy_status==false) {
-		MicroMet(Xdata, Mdata, roughness_length_dflt, i_adjust_height_of_wind_value);
+		MicroMet(Xdata, Mdata, roughness_length, i_adjust_height_of_wind_value);
 	}
 }
 
