@@ -556,7 +556,7 @@ class SnowStation {
 		void compSnowpackMasses();
 		void compSnowpackInternalEnergyChange(const double& sn_dt);
 		void compSoilInternalEnergyChange(const double& sn_dt);
-		double averageFromTop(const double& averagingDepth, const std::function<double(const ElementData&)>& Elementproperty);
+		double averageFromTop(const double& averagingDepth, const std::function<double(const ElementData&)>& Elementproperty) const;
 
 		double getLiquidWaterIndex() const;
 		double getModelledTemperature(const double& z) const;

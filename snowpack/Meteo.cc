@@ -39,7 +39,7 @@ using namespace mio;
 
 Meteo::Meteo(const SnowpackConfig& cfg)
        : canopy(cfg),
-         roughness_length(cfg.get("ROUGHNESS_LENGTH", "Snowpack")),
+         roughness_length_dflt(cfg.get("ROUGHNESS_LENGTH", "Snowpack")),
          height_of_wind_value(cfg.get("HEIGHT_OF_WIND_VALUE", "Snowpack")),
          stability(MO_HOLTSLAG),
          research_mode(cfg.get("RESEARCH", "SnowpackAdvanced")),
@@ -238,7 +238,7 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
  * @param adjust_VW_height if set to false, assumes a constant measurement height for wind values (default: true, ie.
  * take into account the snow height decreasing the sensor height above the surface)
  */
-void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const bool& adjust_VW_height) const
+void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const double& roughness_length, const bool& adjust_VW_height) const
 {
 	static const unsigned int max_iter = 100;
 
@@ -334,11 +334,11 @@ void Meteo::compMeteo(CurrentMeteo &Mdata, SnowStation &Xdata, const bool runCan
 	// pixel in Alpine3D
 	bool canopy_status = true;
 	if (useCanopyModel && runCanopyModel) {	// The canopy model should not necessarily be called at every call to compMeteo
-		canopy_status = canopy.runCanopyModel(Mdata, Xdata, roughness_length, height_of_wind_value, i_adjust_height_of_wind_value);
+		canopy_status = canopy.runCanopyModel(Mdata, Xdata, roughness_length_dflt, height_of_wind_value, i_adjust_height_of_wind_value);
 	}
 
 	if (!(useCanopyModel) || canopy_status==false) {
-		MicroMet(Xdata, Mdata, i_adjust_height_of_wind_value);
+		MicroMet(Xdata, Mdata, roughness_length_dflt, i_adjust_height_of_wind_value);
 	}
 }
 

@@ -2171,7 +2171,7 @@ void SnowStation::compSoilInternalEnergyChange(const double& sn_dt)
  * @return The weighted average of the specified property over the given depth (or the entire snowpack if the depth exceeds the snow thickness).
  * @throws mio::InvalidArgumentException if `averagingDepth` is negative.
  */
-double SnowStation::averageFromTop(const double& averagingDepth, const std::function<double(const ElementData&)>& Elementproperty)
+double SnowStation::averageFromTop(const double& averagingDepth, const std::function<double(const ElementData&)>& Elementproperty) const
 {
 	if (averagingDepth <= 0.)
 	    throw mio::InvalidArgumentException("Averaging depth must be >= 0", AT);
