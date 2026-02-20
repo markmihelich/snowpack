@@ -365,14 +365,11 @@ inline void real_main (int argc, char *argv[])
 	const std::string variant = cfg.get("VARIANT", "SnowpackAdvanced");
 	const std::string experiment = cfg.get("EXPERIMENT", "Output");
 	const std::string outpath = cfg.get("METEOPATH", "Output");
-	const bool useSoilLayers = cfg.get("SNP_SOIL", "Snowpack");
-	const bool useCanopyModel = cfg.get("CANOPY", "Snowpack");
 
 	int nSolutes = Constants::iundefined;
 	cfg.getValue("NUMBER_OF_SOLUTES", "Input", nSolutes, mio::IOUtils::nothrow);
 	if (nSolutes > 0) SnowStation::number_of_solutes = static_cast<short unsigned int>(nSolutes);
 
-	const bool allow_inflate = cfg.get("INFLATE_ALLOW", "Snowpack", (mode == "OPERATIONAL"));
 	const bool prn_check = cfg.get("INFLATE_INFO", "Snowpack", false);
 	const bool grooming = cfg.get("SNOW_GROOMING", "TechSnow");
 	const bool classify_profile = cfg.get("CLASSIFY_PROFILE", "Output");
@@ -426,7 +423,7 @@ inline void real_main (int argc, char *argv[])
 		vector<SN_SNOWSOIL_DATA> vecSSdata(slope.nSlopes, SN_SNOWSOIL_DATA(/*number_of_solutes*/));
 		vector<SnowStation> vecXdata;
 		for (size_t ii=0; ii<slope.nSlopes; ii++) { //fill vecXdata with *different* SnowStation objects
-			vecXdata.push_back( SnowStation(useCanopyModel, useSoilLayers, false /*Is A3d?*/, (variant=="SEAICE") ) );
+			vecXdata.push_back( SnowStation(cfg, false /*Is A3d?*/, (mode == "OPERATIONAL")) );
 			if (vecXdata.back().Seaice != NULL) vecXdata[ii].Seaice->ConfigSeaIce(cfg);
 		}
 
@@ -612,7 +609,7 @@ inline void real_main (int argc, char *argv[])
 					}
 
 					//check if inflate-deflate is required and perform it if necessary
-					if (enforce_snow_height && allow_inflate) {
+					if (enforce_snow_height && vecXdata[slope.mainStation].allow_inflate) {
 						if (vecXdata[slope.mainStation].needDeflateInflate(mn_ctrl.sn_dt)) {
 							vecXdata[slope.mainStation].deflateInflate(Mdata, qr_Hdata.at(i_hz).dhs_corr, qr_Hdata.at(i_hz).mass_corr, prn_check);
 							vecXdata[slope.mainStation].TimeCountDeltaHS = 0.; //Time counter tracking erroneous settlement in operational mode
@@ -677,7 +674,7 @@ inline void real_main (int argc, char *argv[])
 				if (tswrite && mn_ctrl.TsDump) {
 					// Average fluxes
 					if (avgsum_time_series) {
-						averageFluxTimeSeries(mn_ctrl.nAvg, useCanopyModel, surfFluxes, vecXdata[slope.sector]);
+						averageFluxTimeSeries(mn_ctrl.nAvg, vecXdata[slope.sector].useCanopyModel, surfFluxes, vecXdata[slope.sector]);
 					} else {
 						surfFluxes.mass[SurfaceFluxes::MS_RAIN] = cumsum.rain;
 						surfFluxes.mass[SurfaceFluxes::MS_HNW] = cumsum.snow;
@@ -714,7 +711,7 @@ inline void real_main (int argc, char *argv[])
 
 					if (avgsum_time_series) {
 						surfFluxes.reset(cumsum_mass);
-						if (useCanopyModel) vecXdata[slope.sector].Cdata.reset(cumsum_mass);
+						if (vecXdata[slope.sector].useCanopyModel) vecXdata[slope.sector].Cdata.reset(cumsum_mass);
 					}
 					surfFluxes.cRho_hn = Constants::undefined;
 					surfFluxes.mRho_hn = Constants::undefined;

@@ -532,8 +532,9 @@ class SeaIce;	// Foreward-declare sea ice class
  */
 class SnowStation {
 	public:
-		explicit SnowStation(const bool i_useCanopyModel=true, const bool i_useSoilLayers=true,
-                         const bool i_isAlpine3D=false, const bool i_useSeaIceModule=false);
+		explicit SnowStation(const bool& i_useCanopyModel=true, const bool& i_useSoilLayers=true,
+                         const bool& i_isAlpine3D=false, const bool& i_useSeaIceModule=false, const bool& i_allow_inflate=false);
+		SnowStation(const SnowpackConfig& cfg, const bool& i_isAlpine3D, const bool& isOperational);
 		SnowStation(const SnowStation& c);
 
 		~SnowStation();
@@ -583,6 +584,7 @@ class SnowStation {
 
 		CanopyData Cdata;           ///< Pointer to canopy data
 		SeaIce* Seaice;             ///< Pointer to sea ice class
+		//std::unique_ptr<SeaIce> Seaice; ///< Pointer to sea ice class
 		double pAlbedo;             ///< Parameterized snow albedo
 		double Albedo;              ///< Snow albedo used by the model
 		double SoilAlb;             ///< Soil albedo
@@ -631,13 +633,15 @@ class SnowStation {
 		static const double thresh_moist_snow, thresh_moist_soil;
 		static const size_t number_top_elements;
 		static unsigned short number_of_solutes;  ///< The model treats that number of solutes
+		bool allow_inflate, useCanopyModel;
 
 	private:
+		static double flexibleMaxElemLength(const double& depth, const double& comb_thresh_l); ///< When using REDUCE_N_ELEMENTS, this function determines the max element length, depending on depth inside the snowpack.
+		
 		size_t nNodes;                      ///< Actual number of nodes; different for each exposition
 		size_t nElems;                      ///< Actual number of elements (nElems=nNodes-1)
 		unsigned short int maxElementID;    ///< maximum ElementID currently used (so each element can get a unique ID)
-		bool useCanopyModel, useSoilLayers, isAlpine3D; ///< The model includes soil layers
-		static double flexibleMaxElemLength(const double& depth, const double& comb_thresh_l); ///< When using REDUCE_N_ELEMENTS, this function determines the max element length, depending on depth inside the snowpack.
+		bool useSoilLayers, isAlpine3D; ///< The model includes soil layers
 };
 
 /**
@@ -857,7 +861,7 @@ class MainControl {
 };
 
 /**
- * @class Cumsum a C. Fierz class ;-)
+ * @brief a C. Fierz class ;-)
  * To cumulate various mass fluxes over either hazard or time series time steps
  */
 class Cumsum {
@@ -874,34 +878,41 @@ class Cumsum {
 };
 
 /**
- * @brief CurrentMeteo is the class of interpolated meteo data for the current calculation time step.
+ * @brief Class of interpolated meteo data for the current calculation time step.
  * @details
- * It contains some additional and very important derived parameters such as the roughness length or running mean values.
+ * It contains some additional and very important derived parameters such as the roughness length or running mean values. It
+ * offers several helper methods to prepare the meteorological data as received from MeteoIO and copy it into 
+ * Snowpack's internal structures (including many Snowpack tricks).
  */
 class CurrentMeteo {
 	public:
 		CurrentMeteo();
 		CurrentMeteo(const SnowpackConfig& i_cfg);
-
-		void reset(const SnowpackConfig& i_cfg);
+		
+		//Setters
 		void setMeasTempParameters(const mio::MeteoData& md);
-		size_t getNumberMeasTemperatures() const;
-		size_t getNumberFixedRates() const;
-		size_t getMaxNumberMeasTemperatures() const;
-		void getFixedPositions(std::vector<double>& positions) const;
-		size_t getNumberFixedPositions() const;
+		void setMeteoData(const mio::MeteoData& md, const double& prevailing_wind_dir);
+		
+		//Getters
+		///@brief Returns the number of measured snow/soil temperatures stored in MeteoData
+		size_t getNumberMeasTemperatures() const noexcept { return numberMeasTemperatures;}
+		size_t getNumberFixedRates() const noexcept {return numberFixedRates;}
+		size_t getMaxNumberMeasTemperatures() const noexcept {return maxNumberMeasTemperatures;}
+		void getFixedPositions(std::vector<double>& positions) const noexcept {positions = fixedPositions;}
+		std::vector<double> getFixedPositions() const noexcept {return fixedPositions;}
+		size_t getNumberFixedPositions() const noexcept {return fixedPositions.size();}
+		static double getHS_last3hours(mio::IOManager &io, const mio::Date& current_date);
+		
+		//Helper methods
 		void copySnowTemperatures(const mio::MeteoData& md, const unsigned int& current_slope);
 		void copySolutes(const mio::MeteoData& md, const size_t& i_number_of_solutes);
-
 		void editMeteoData(mio::MeteoData& md) const;
 		bool validMeteoData(const mio::MeteoData& md, const std::string& StationName, const unsigned int& nslopes) const;
-		void setMeteoData(const mio::MeteoData& md, const double& prevailing_wind_dir);
-		static double getHS_last3hours(mio::IOManager &io, const mio::Date& current_date);
-
 		void dataForCurrentTimeStep(SurfaceFluxes& surfFluxes, std::vector<SnowStation>& vecXdata,
 									const Slope& slope, SnowpackConfig& cfg, mio::SunObject &sun,
-									double& precip, const double& lw_in, const double hs_a3hl6, double& tot_mass_in);
-
+									double& precip, const double& lw_in, const double& hs_a3hl6, double& tot_mass_in);
+		void reset(const SnowpackConfig& i_cfg);
+		
 		const std::string toString() const;
 		friend std::ostream& operator<<(std::ostream& os, const CurrentMeteo& data);
 		friend std::istream& operator>>(std::istream& is, CurrentMeteo& data);
@@ -955,9 +966,8 @@ class CurrentMeteo {
 		void compRadiation(const SnowStation &station, mio::SunObject &sun, SnowpackConfig &cfg);
 		void radiationOnSlope(const SnowStation &sector, const mio::SunObject &sun, SurfaceFluxes &surfFluxes);
 		static void projectPrecipitations(const double& SlopeAngle, double& precips, double& i_hs);
-		size_t getNumberMeasTemperatures(const mio::MeteoData& md);
+		static size_t getNumberMeasTemperatures(const mio::MeteoData& md);
 
-		//mio::DataGenerator *dataGenerator; ///< pointer so we don't have to construct an expensive object if not needed
 		std::unique_ptr<mio::DataGenerator> dataGenerator; ///< pointer so we don't have to construct an expensive object if not needed
 		std::vector<double> fixedPositions; ///< Positions of fixed snow/soil temperatures (m)
 		double minDepthSubsurf;             ///< Sensor must be covered by minDepthSubsurf (m) to be output
