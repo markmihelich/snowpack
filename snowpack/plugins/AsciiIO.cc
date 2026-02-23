@@ -29,6 +29,7 @@
 #include <snowpack/snowpackCore/SeaIce.h>
 
 #include <iomanip>
+#include <filesystem>
 
 #define MAX_STRING_LENGTH 256
 
@@ -1700,20 +1701,20 @@ bool AsciiIO::parseMetFile(const char& eoln, const mio::Date& start_date, std::i
  * @param eoln A char that represents the end of line character
  * @param start_date Holds the start date of this simulation
  * @param fin The file input stream to use
- * @param ftmp The output stream of a temporary file
+ * @param fn The corresponding filename to fin
  * @return TRUE if file may be appended, false if file needs to be overwritten
  */
-bool AsciiIO::parseProFile(const char& eoln, const mio::Date& start_date, std::istream& fin, std::ostream& ftmp)
+bool AsciiIO::parseProFile(const char& eoln, const mio::Date& start_date, std::ifstream& fin, const std::string& fn)
 {
 	string tmpline;
 	vector<string> vecTmp;
 	Date current_date;
 
 	bool append = false; //true if file may be appended and false otherwise
-	bool insert_endl = false;
 	bool data_started = false;
 
 	do { //Loop going through the lines of the file
+		std::streampos curr_pos = fin.tellg();
 		getline(fin, tmpline, eoln); //read complete line
 		IOUtils::readLineToVec(tmpline, vecTmp, ',');
 
@@ -1728,7 +1729,8 @@ bool AsciiIO::parseProFile(const char& eoln, const mio::Date& start_date, std::i
 						if (current_date.getJulian() < (start_date.getJulian()-1.e-5)){
 							append=true;
 						} else {
-							break; //the start date of the simulation is newer/equal than current_date
+				                        std::filesystem::resize_file(std::filesystem::path(fn), static_cast<uintmax_t>(curr_pos));
+							return append;
 						}
 					}
 				}
@@ -1737,13 +1739,6 @@ bool AsciiIO::parseProFile(const char& eoln, const mio::Date& start_date, std::i
 			IOUtils::trim(tmpline);
 			if (tmpline == "[DATA]") data_started = true;
 		}
-
-		if (insert_endl)
-			ftmp << endl;
-		else
-			insert_endl = true;
-
-		ftmp << tmpline; //copy line to tmpfile
 	} while( !fin.eof() );
 
 	return append;
@@ -1829,10 +1824,12 @@ bool AsciiIO::appendFile(const std::string& filename, const mio::Date& startdate
 	const string filename_tmp = filename + ".tmp";
 
 	fin.open (filename.c_str());
-	fout.open(filename_tmp.c_str());
+	if (ftype != "pro") {
+		fout.open(filename_tmp.c_str());
+		if (fout.fail()) throw AccessException(filename_tmp, AT);
+	}
 
 	if (fin.fail()) throw AccessException(filename, AT);
-	if (fout.fail()) throw AccessException(filename_tmp, AT);
 
 	const char eoln = FileUtils::getEoln(fin); //get the end of line character for the file
 
@@ -1840,20 +1837,21 @@ bool AsciiIO::appendFile(const std::string& filename, const mio::Date& startdate
 		bool append_possible = false; //the temporary file will be copied
 
 		if (ftype == "pro") {
-			append_possible = parseProFile(eoln, startdate, fin, fout);
+			append_possible = parseProFile(eoln, startdate, fin, filename);
 		} else if (ftype == "prf") {
 			append_possible = parsePrfFile(eoln, startdate, fin, fout);
 		} else if (ftype == "met") {
 			append_possible = parseMetFile(eoln, startdate, fin, fout);
 		}
 
-		fin.close();
-		fout.close();
+		if (fin.is_open())  fin.close();
+		if (fout.is_open()) fout.close();
 
-		if (append_possible)
+		if (append_possible && ftype != "pro")
 			FileUtils::copy_file(filename_tmp, filename);
 
-		remove(filename_tmp.c_str()); //delete temporary file
+		if (ftype != "pro")
+			remove(filename_tmp.c_str()); //delete temporary file
 
 		setAppendableFiles.insert(filename); //remember, that this file has been checked already
 		return append_possible;

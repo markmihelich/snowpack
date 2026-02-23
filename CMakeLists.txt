@@ -20,7 +20,7 @@ SET(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 ###########################################################
 #set compiler flags according to the detected compiler and user options
-SET(CMAKE_CXX_STANDARD 11)
+SET(CMAKE_CXX_STANDARD 17)
 SET(CMAKE_CXX_STANDARD_REQUIRED True)
 INCLUDE("${CMAKE_SOURCE_DIR}/tools/cmake/SetCompilerOptions.cmake")
 SET_COMPILER_OPTIONS()
