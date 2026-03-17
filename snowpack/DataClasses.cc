@@ -3435,6 +3435,8 @@ CurrentMeteo::CurrentMeteo(const SnowpackConfig& cfg)
 	soil_flux = (useSoilLayers || variant == "SEAICE") ? cfg.get("SOIL_FLUX", "Snowpack") : false;
 }
 
+
+
 void CurrentMeteo::reset(const SnowpackConfig& i_cfg)
 {
 	*this = CurrentMeteo(i_cfg);
@@ -3619,8 +3621,8 @@ void CurrentMeteo::compRadiation(const SnowStation &station, mio::SunObject &sun
 
 	//if needed and possible, recompute ilwr and ea now that we have a good iswr (computed from rswr with a good parametrized albedo)
 	if (poor_ea) {
-		if (!dataGenerator) { //TODO rely on std::make_unique with c++14
-			dataGenerator.reset(new mio::DataGenerator(cfg, std::set<std::string>({"ILWR"})));
+		if (!dataGenerator) {
+			dataGenerator = std::make_shared<mio::DataGenerator>(cfg, std::set<std::string>({"ILWR"}));
 		}
 		
 		mio::MeteoData md(date, station.meta);

@@ -969,7 +969,7 @@ class CurrentMeteo {
 		static void projectPrecipitations(const double& SlopeAngle, double& precips, double& i_hs);
 		static size_t getNumberMeasTemperatures(const mio::MeteoData& md);
 
-		std::unique_ptr<mio::DataGenerator> dataGenerator; ///< pointer so we don't have to construct an expensive object if not needed
+		std::shared_ptr<mio::DataGenerator> dataGenerator; ///< pointer so we don't have to construct an expensive object if not needed
 		std::vector<double> fixedPositions; ///< Positions of fixed snow/soil temperatures (m)
 		double minDepthSubsurf;             ///< Sensor must be covered by minDepthSubsurf (m) to be output
 		size_t maxNumberMeasTemperatures;   ///< Max allowed number of measured snow/soil temperatures, depending on variant
