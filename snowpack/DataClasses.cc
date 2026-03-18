@@ -1509,17 +1509,24 @@ void ElementData::updDensity()
 }
 
 /**
- * @brief Opical equivalent grain size\n
- * CROCUS implementation as described in Vionnet et al., 2012. The detailed snowpack scheme Crocus and
- * its implementation in SURFEX v7.2, Geosci. Model Dev., 5, 773-791, 10.5194/gmd-5-773-2012. (see section 3.6)
+ * @brief Optical equivalent grain size (diameter, in mm)
+ * @details
+ * CROCUS implementation as described in Vionnet et al., <i>"The detailed snowpack scheme Crocus and
+ * its implementation in SURFEX v7.2"</i>, Geosci. Model Dev., 5, 773-791, 2012, <a href="https://doi.org/10.5194/gmd-5-773-2012">10.5194/gmd-5-773-2012</a>. (see section 3.6)
+ * The original formulation is (gs is in [m], ogs in [m]): 
+ *  * dendritic case: ogs = 1e-4 * (dd + (1-dd)*·(4-sp))
+ *  * non-dendritic case: ogs = gs * sp + (1-sp)*max(4e-4, gs/2)
+ * 
+ * In %Snowpack, ogs is in [mm] and rg in [mm]. From ogs, SSA can be parametrized as  
+ * SSA = 6 / (ogs * rho_ice) 
  */
 void ElementData::opticalEquivalentGrainSize()
 {
-	// NOTE Be careful regarding dimension!!!
+	// NOTE Be careful regarding dimension!!!	
 	if (dd > Constants::eps2)
-		ogs = 2. * (1.e-1 * (0.5 * (dd + (1. - dd) * (4. - sp)))); // (mm)
+		ogs = 1.e-1 * (dd + (1. - dd) * (4. - sp)); // (mm)
 	else
-		ogs = 2. * (0.5 * ((2. * rg * sp) + (1. - sp) * std::max(4.e-1, rg))); // rg in mm
+		ogs = (2. * rg) * sp + (1. - sp) * std::max(4.e-1, rg); // rg in mm, half of grain size in Vionnet et al.
 }
 
 /**

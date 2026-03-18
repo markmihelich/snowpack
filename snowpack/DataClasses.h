@@ -270,7 +270,7 @@ class ElementData {
 		double rg;                 ///< grain radius (mm)
 		double dd;                 ///< snow dendricity: 0 = none, 1 = newsnow
 		double sp;                 ///< sphericity: 1 = round, 0 = angular
-		double ogs;                ///< optical equivalent grain size (mm)
+		double ogs;                ///< optical equivalent grain size (diameter, mm)
 		double rb;                 ///< grain bond radius (mm)
 		double N3;                 ///< grain Coordination number (1)
 		size_t mk;                 ///< grain marker (history dependent)
