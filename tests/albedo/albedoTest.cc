@@ -370,6 +370,7 @@ inline void real_main (int argc, char *argv[])
 	if (nSolutes > 0) SnowStation::number_of_solutes = static_cast<short unsigned int>(nSolutes);
 
 	const bool prn_check = cfg.get("INFLATE_INFO", "Snowpack", false);
+	const double inflate_period = cfg.get("INFLATE_PERIOD", "Snowpack", 1.);
 	const bool grooming = cfg.get("SNOW_GROOMING", "TechSnow");
 	const bool classify_profile = cfg.get("CLASSIFY_PROFILE", "Output");
 	const bool profwrite = cfg.get("PROF_WRITE", "Output");
@@ -610,7 +611,7 @@ inline void real_main (int argc, char *argv[])
 
 					//check if inflate-deflate is required and perform it if necessary
 					if (enforce_snow_height && vecXdata[slope.mainStation].allow_inflate) {
-						if (vecXdata[slope.mainStation].needDeflateInflate(mn_ctrl.sn_dt)) {
+						if (vecXdata[slope.mainStation].needDeflateInflate(mn_ctrl.sn_dt, inflate_period)) {
 							vecXdata[slope.mainStation].deflateInflate(Mdata, qr_Hdata.at(i_hz).dhs_corr, qr_Hdata.at(i_hz).mass_corr, prn_check);
 							vecXdata[slope.mainStation].TimeCountDeltaHS = 0.; //Time counter tracking erroneous settlement in operational mode
 						}
