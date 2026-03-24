@@ -2936,7 +2936,7 @@ void SnowStation::mergeElements(ElementData& EdataLower, const ElementData& Edat
  * @param[in] sn_dt current Snowpack time step
  * @return true if deflateInflate() should be called
  */
-bool SnowStation::needDeflateInflate(const double &sn_dt)
+bool SnowStation::needDeflateInflate(const double &sn_dt, const double &period)
 {
 	if (mH == IOUtils::nodata) {
 		cerr << "[E] No measured snow height: cannot execute ALLOW_INFLATE!" << endl;
@@ -2961,8 +2961,8 @@ bool SnowStation::needDeflateInflate(const double &sn_dt)
 			TimeCountDeltaHS = 0.;
 		}
 	}
-	// If the error persisted for at least one day => apply correction
-	if (fabs(TimeCountDeltaHS) > (1. - 0.05 * S_TO_D(sn_dt))) {
+	// If the error persisted for at least a period => apply correction
+	if (fabs(TimeCountDeltaHS) > (period - 0.05 * S_TO_D(sn_dt))) {
 		return true;
 	}
 
