@@ -169,6 +169,7 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 	ustar = Constants::karman * vw / (z_ratio - psi_m);
 	const double Tstar = Constants::karman * (t_surf_v - ta_v) / (z_ratio - psi_s);
 	const double stab_ratio = -Constants::karman * zref * Tstar * Constants::g / (t_surf * Optim::pow2(ustar));
+    stab_ratio = std::min(stab_ratio, 1.0); // clamp to avoid numerical issues in stability functions for very stable conditions
 
 	if (stab_ratio > 0.) { // stable
 		switch(use_stability) {
@@ -176,7 +177,6 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 			// Holtslag and DeBruin (1988) prepared from Ed Andreas
 			psi_m = psi_s = -(0.7 * stab_ratio + 0.75 * (stab_ratio - 14.28)
 			                           * exp(-0.35 * stab_ratio) + 10.71);
-			return;
 			}
 
 			case MO_STEARNS: {
@@ -188,7 +188,6 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 			const double dummy2 = Optim::pow2(dummy1);
 			psi_s = log(Optim::pow2(1. + dummy2))
 					- 2. * dummy2 - 2./3. * Optim::pow3(dummy2) + 1.2804;
-			return;
 			}
 
 			case MO_MICHLMAYR: { //default, old MO
@@ -199,34 +198,29 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 			const double dummy2 = Optim::pow2(dummy1);
 			psi_s = log(1. + dummy2) * log(1. + dummy2)
 					- 1. * dummy2 - 0.3 * Optim::pow3(dummy2) + 1.2804;
-			return;
 			}
 
 			case MO_LOG_LINEAR: {
 			//log_linear
 			psi_m = psi_s = -5.* stab_ratio;
-			return;
 			}
 
 			case MO_SCHLOEGL_UNI: {
 			//schloegl univariate: bin univariate 2/3 datasets
 			psi_m = -1.62 * stab_ratio;
 			psi_s = -2.96 * stab_ratio;
-			return;
 			}
 
 			case MO_SCHLOEGL_MULTI: {
 			//All multivariate 2/3 without offset
 			psi_m = - 65.35 *(ta_v - t_surf_v)/(0.5 * (ta_v + t_surf_v)) + 0.0017 * zref * Constants::g/pow(vw,2);
 			psi_s = - 813.21 *(ta_v - t_surf_v)/(0.5 *(ta_v + t_surf_v)) - 0.0014 * zref * Constants::g/pow(vw,2);
-			return;
 			}
 
 			case MO_SCHLOEGL_MULTI_OFFSET: {
 			//All multivariate 2/3 with offset
 			psi_m = -0.69 - 15.47 * (ta_v - t_surf_v)/(0.5 * (ta_v + t_surf_v)) + 0.0059 * zref * Constants::g/pow(vw,2);
 			psi_s = 6.73 -688.18 * (ta_v - t_surf_v)/(0.5 * (ta_v + t_surf_v)) - 0.0023 * zref * Constants::g/pow(vw,2);
-			return;
 			}
 
 			default:
@@ -241,6 +235,9 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 		const double dummy2 = pow((1. - 22.5 * stab_ratio), 1./3.);
 		psi_s = log(pow(1. + dummy2 + Optim::pow2(dummy2), 1.5)) - 1.732 * atan(0.577 * (1. + 2. * dummy2)) + 0.1659;
 	}
+
+    ustar = Constants::karman * vw / (z_ratio - psi_m);
+
 }
 
 /**
