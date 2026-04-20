@@ -168,7 +168,8 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 
 	ustar = Constants::karman * vw / (z_ratio - psi_m);
 	const double Tstar = Constants::karman * (t_surf_v - ta_v) / (z_ratio - psi_s);
-	const double stab_ratio = -Constants::karman * zref * Tstar * Constants::g / (t_surf * Optim::pow2(ustar));
+	double stab_ratio;
+	stab_ratio = -Constants::karman * zref * Tstar * Constants::g / (t_surf * Optim::pow2(ustar));
     stab_ratio = std::min(stab_ratio, 1.0); // clamp to avoid numerical issues in stability functions for very stable conditions
 
 	if (stab_ratio > 0.) { // stable
