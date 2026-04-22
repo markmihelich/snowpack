@@ -111,10 +111,9 @@ Meteo::ATM_STABILITY Meteo::getStability() const
  * @param ustar Friction velocity.
  * @param psi_s Stability correction for scalars.
  */
-void Meteo::RichardsonStability(const double& ta_v, const double& t_surf_v, const double& zref, const double& vw, const double& z_ratio, double &ustar, double &psi_s)
+void Meteo::RichardsonStability(const double& ta_v, const double& t_surf_v, const double& zref, const double& vw, double &psi_s, double &psi_m)
 {
 	const double Ri = Constants::g / t_surf_v * (ta_v - t_surf_v) * zref / Optim::pow2(vw);
-	double psi_m;
 
 	if (Ri < 0.) { // unstable
 		const double stab_ratio = Ri;
@@ -129,8 +128,6 @@ void Meteo::RichardsonStability(const double& ta_v, const double& t_surf_v, cons
 		const double stab_ratio = Ri / (1. - 5. * 0.1999);
 		psi_m = psi_s = -5. * stab_ratio;
 	}
-
-	ustar = Constants::karman * vw / (z_ratio - psi_m);
 }
 
 double Meteo::parametrizeSnowZ0(const SnowStation& Xdata, CurrentMeteo& Mdata) const
@@ -159,14 +156,13 @@ double Meteo::parametrizeSnowZ0(const SnowStation& Xdata, CurrentMeteo& Mdata) c
  * @param psi_s Stability correction for scalars.
  * @param psi_m Stability correction for momentum.
  */
-void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, const double& t_surf_v, const double& t_surf, const double& zref, const double& vw, const double& z_ratio, double &ustar, double &psi_s, double &psi_m)
+void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, const double& t_surf_v, const double& t_surf, const double& zref, const double& vw, const double& z_ratio, const double &ustar, double &psi_s, double &psi_m)
 {
 	if (use_stability == NEUTRAL) { //prevent recomputing ustar, for consistency
 		psi_m = psi_s = 0.;
 		return;
 	}
 
-	ustar = Constants::karman * vw / (z_ratio - psi_m);
 	const double Tstar = Constants::karman * (t_surf_v - ta_v) / (z_ratio - psi_s);
 	double stab_ratio;
 	stab_ratio = -Constants::karman * zref * Tstar * Constants::g / (t_surf * Optim::pow2(ustar));
@@ -178,7 +174,7 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 			// Holtslag and DeBruin (1988) prepared from Ed Andreas
 			psi_m = psi_s = -(0.7 * stab_ratio + 0.75 * (stab_ratio - 14.28)
 			                           * exp(-0.35 * stab_ratio) + 10.71);
-			break;
+			return;
 			}
 
 			case MO_STEARNS: {
@@ -190,7 +186,7 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 			const double dummy2 = Optim::pow2(dummy1);
 			psi_s = log(Optim::pow2(1. + dummy2))
 					- 2. * dummy2 - 2./3. * Optim::pow3(dummy2) + 1.2804;
-			break;
+			return;
 			}
 
 			case MO_MICHLMAYR: { //default, old MO
@@ -201,34 +197,34 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 			const double dummy2 = Optim::pow2(dummy1);
 			psi_s = log(1. + dummy2) * log(1. + dummy2)
 					- 1. * dummy2 - 0.3 * Optim::pow3(dummy2) + 1.2804;
-			break;
+			return;
 			}
 
 			case MO_LOG_LINEAR: {
 			//log_linear
 			psi_m = psi_s = -5.* stab_ratio;
-			break;
+			return;
 			}
 
 			case MO_SCHLOEGL_UNI: {
 			//schloegl univariate: bin univariate 2/3 datasets
 			psi_m = -1.62 * stab_ratio;
 			psi_s = -2.96 * stab_ratio;
-			break;
+			return;
 			}
 
 			case MO_SCHLOEGL_MULTI: {
 			//All multivariate 2/3 without offset
 			psi_m = - 65.35 *(ta_v - t_surf_v)/(0.5 * (ta_v + t_surf_v)) + 0.0017 * zref * Constants::g/pow(vw,2);
 			psi_s = - 813.21 *(ta_v - t_surf_v)/(0.5 *(ta_v + t_surf_v)) - 0.0014 * zref * Constants::g/pow(vw,2);
-			break;
+			return;
 			}
 
 			case MO_SCHLOEGL_MULTI_OFFSET: {
 			//All multivariate 2/3 with offset
 			psi_m = -0.69 - 15.47 * (ta_v - t_surf_v)/(0.5 * (ta_v + t_surf_v)) + 0.0059 * zref * Constants::g/pow(vw,2);
 			psi_s = 6.73 -688.18 * (ta_v - t_surf_v)/(0.5 * (ta_v + t_surf_v)) - 0.0023 * zref * Constants::g/pow(vw,2);
-			break;
+			return;
 			}
 
 			default:
@@ -243,9 +239,6 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 		const double dummy2 = pow((1. - 22.5 * stab_ratio), 1./3.);
 		psi_s = log(pow(1. + dummy2 + Optim::pow2(dummy2), 1.5)) - 1.732 * atan(0.577 * (1. + 2. * dummy2)) + 0.1659;
 	}
-
-	// Update ustar with new psi_m
-	ustar = Constants::karman * vw / (z_ratio - psi_m);
 }
 
 /**
@@ -294,15 +287,17 @@ void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const double
 		iter++;
 		ustar_old = ustar;
 
-		// Stability corrections: compute ustar, psi_s & potentially psi_m
+		// Stability corrections: compute psi_s and psi_m
 		if (stability==RICHARDSON) {
-			RichardsonStability(ta_v, t_surf_v, zref, vw, z_ratio, ustar, psi_s); //compute ustar & psi_s
+			RichardsonStability(ta_v, t_surf_v, zref, vw, psi_s, psi_m); //compute ustar & psi_s
 		} else if (!research_mode && (Mdata.tss > 273.) && (Mdata.ta > 277.)) {
 			//force MO_MICHLMAYR for operational mode when temperatures are high enough
 			MOStability(Meteo::MO_MICHLMAYR, ta_v, t_surf_v, t_surf, zref, vw, z_ratio, ustar, psi_s, psi_m);
 		} else {
 			MOStability(stability, ta_v, t_surf_v, t_surf, zref, vw, z_ratio, ustar, psi_s, psi_m);
 		}
+		// Update ustar with new psi_m (in case of NEUTRAL, psi_m=0 so it recomputes the exact same value)
+		ustar = Constants::karman * vw / (z_ratio - psi_m);
 	} while ( (iter<max_iter) && (fabs(ustar_old - ustar) > eps1) );
 
 	if(iter==max_iter) {
@@ -315,7 +310,7 @@ void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const double
 	}
 
 	// Save the values in the global Mdata data structure to use it later
-	Mdata.ustar = Constants::karman * vw / (z_ratio - psi_m);
+	Mdata.ustar = ustar;
 	Mdata.psi_s = psi_s;
 }
 
@@ -369,7 +364,7 @@ void Meteo::compMeteo(CurrentMeteo &Mdata, SnowStation &Xdata, const bool runCan
  * Same as compMeteo(CurrentMeteo &Mdata, SnowStation &Xdata, const bool runCanopyModel, const bool i_adjust_height_of_wind_value)
  * but adjust_height_of_wind_value is taken from the SnowpackConfig object that has been given to the constructor, so it is
  * initiallized from the configuration file and configuration defaults.
- * 
+ *
  * @param Mdata meteorological forcing
  * @param Xdata snow profile data
  * @param runCanopyModel should the canopy module also be called?
