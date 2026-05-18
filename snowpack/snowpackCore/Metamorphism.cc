@@ -119,8 +119,9 @@ const double Metamorphism::wind_slab_vw = 5.;
 const double Metamorphism::wind_slab_depth = 0.07;
 //@}
 
-/// Relaxation time (days) for melt crusts below freezing temperature before removing marker
-const double Metamorphism::melt_crust_relaxation = 7.0;
+/// Relaxation time (days) for melt crusts below freezing temperature before removing marker and sp threshold for removing marker 
+const double Metamorphism::melt_crust_relaxation = 3.0;
+const double Metamorphism::melt_crust_relaxation_sp_threshold = 0.75;
 
 
 map<string, MetaModelFn> Metamorphism::mapMetamorphismModel;
@@ -635,10 +636,10 @@ void Metamorphism::metamorphismDEFAULT(const CurrentMeteo& Mdata, SnowStation& X
 					if ( fabs(EMS[e].gradT) < 5.0 ) {
 						if ( (marker == 1 || marker == 3) && EMS[e].rg > 0.3 ) {
 							spDot = spDot * exp(splim1);
-						} else if ( (marker == 21 || marker == 23 || marker == 31 || marker == 33) && EMS[e].sp < 0.5 ) {
+						} else if ( (marker == 21 || marker == 23) && EMS[e].sp < 0.5 ) { //marker==1: sp=0; marker==3: SH
 							spDot = spDot*(splim2);
-						}
-					} else if ( marker == 22 || marker == 32) {
+						}//marker 30 no longer exists?!
+					} else if ( marker == 22) { //mk = 2: reached a sp of 1
 						spDot = spDot * exp(splim3);
 					}
 					if ( dPdZ > Metamorphism::mm_tg_dpdz ) { // HACK Why did we sum up both growth rates?
@@ -660,7 +661,7 @@ void Metamorphism::metamorphismDEFAULT(const CurrentMeteo& Mdata, SnowStation& X
 		// Time increment in days, specifically written to avoid confusion
 		const double dDay = S_TO_D(sn_dt);
 		// Update dendricity
-		if(EMS[e].dd > 0.) {
+		if(EMS[e].dd > 0.) { // new snow (dd>0) decreases with time. Note that dd can only decrease!
 			EMS[e].dd += ddDot * dDay;
 			EMS[e].dd = std::max(0.0, std::min(1.0, EMS[e].dd));
 		} else {
@@ -726,19 +727,17 @@ void Metamorphism::metamorphismDEFAULT(const CurrentMeteo& Mdata, SnowStation& X
 				EMS[e].mk += 10;
 			}
 		}
-		// Check for first complete melt-freeze cycle
+		// Check for first complete melt-freeze cycle, and move marker from 10+ to 20+ if cold enough.
 		else if ((marker < 20) && (marker >= 10) && (EMS[e].Te < EMS[e].meltfreeze_tk - 0.3)) {
 			EMS[e].mk += 10;
 		}
 
-		// Remove crusted melt forms marker after relaxation time passed and sphericity is decreasing
-		if ((EMS[e].mk%100 < 30) && (EMS[e].mk%100 >= 20) && (EMS[e].sp < 0.99) && (EMS[e].metamo > Metamorphism::melt_crust_relaxation)) {
-			EMS[e].mk += 10;
-		}
-
-		// Remove melt forms marker after relaxation time passed and sphericity is decreasing further
-		if ((EMS[e].mk%100 >= 30) && (EMS[e].sp < 0.5) && (EMS[e].metamo > Metamorphism::melt_crust_relaxation)) {
-			EMS[e].mk = (((int(EMS[e].mk / 100)) * 100) + (EMS[e].mk % 10));
+		// Remove crusted melt forms marker after relaxation time passed and sphericity is below threshold
+		if ((EMS[e].mk%100 >= 20)  &&  
+			(EMS[e].sp < Metamorphism::melt_crust_relaxation_sp_threshold) && 
+			(EMS[e].metamo > Metamorphism::melt_crust_relaxation)
+			) {
+			EMS[e].mk = (((int(EMS[e].mk / 100)) * 100) + (EMS[e].mk % 10)); // remove 'tens' digit of marker (MFcr or wet)
 			EMS[e].metamo = 0.;
 		}
 
