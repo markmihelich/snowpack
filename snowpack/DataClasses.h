@@ -811,7 +811,7 @@ class RunInfo {
 };
 
 /**
- * @brief Slope a C. Fierz class ;-) to handle the multiple expositions in Snowpack standalone
+ * @class Slope a C. Fierz class ;-)
  */
 class Slope {
 
@@ -825,9 +825,12 @@ class Slope {
 		unsigned int first;        ///< first virtual slope station in computing sequence
 		unsigned int luv;
 		unsigned int lee;
+		unsigned int opposite;
 		bool north, south;
-		bool snow_erosion, mainStationDriftIndex;
-		bool snow_redistribution, luvDriftIndex;
+		std::string snow_erosion;
+		bool mainStationDriftIndex;
+		bool luvDriftIndex;
+		std::vector<double> wind_trans24_vec; // actually store the 24 drift per sector, no all mixed up.
 
 		unsigned int getSectorDir(const double& dir_or_expo) const;
 		void setSlope(const unsigned int slope_sequence, std::vector<SnowStation>& vecXdata, double& wind_dir);
@@ -872,13 +875,14 @@ class Cumsum {
 
 	public:
 		Cumsum(const unsigned int nSlopes) : precip(0.),
-          drift(0.), snow(0.), runoff(0.), rain(0.), dhs_corr(0.), mass_corr(0.),
-          erosion(nSlopes, 0.) {}
+          snow(0.), runoff(0.), rain(0.), dhs_corr(0.), mass_corr(0.),
+          erosion(nSlopes, 0.), drift(nSlopes, 0.) {}
 
 		double precip;
-		double drift, snow, runoff, rain;
+		double snow, runoff, rain;
 		double dhs_corr, mass_corr; // inflate/deflate variables
 		std::vector<double> erosion; // Cumulated eroded mass; dumped to file as rate
+		std::vector<double> drift; // drifted snow per slope.sector
 };
 
 /**

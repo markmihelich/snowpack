@@ -3929,6 +3929,7 @@ void CurrentMeteo::dataForCurrentTimeStep(SurfaceFluxes& surfFluxes, std::vector
 	if (tss == mio::IOUtils::nodata) {
 		cfg.addKey("MEAS_TSS", "Snowpack", "false");
 	}
+	const std::string snow_redistribution = get_redistribution(cfg);
 
 	// Reset Surface and Canopy Data to zero if you seek current values
 	const bool avgsum_time_series = cfg.get("AVGSUM_TIME_SERIES", "Output");
@@ -4014,19 +4015,25 @@ void CurrentMeteo::dataForCurrentTimeStep(SurfaceFluxes& surfFluxes, std::vector
 		}
 		/*
 		 * Snow redistribution on slopes: Add windward eroded snow to lee slope
-		 * These are very important lines: Note that deposition is treated here (lee)
-		 * while erosion is treated in SnowDrift.c (windward).
+		 * These are very important lines: Note that deposition is treated here (lee) while erosion is treated in SnowDrift.cc (windward).
+		 * The 'original' snow redistribution scheme is now called SIMPLE (previously TRUE)
+		 * The ADVANCED scheme uses Snowpack::RedepositSnow to modify density based on wind speed, TA and (optionally) RH, depending on the choice for DENSITY_REDEPOSIT
 		*/
-		if (slope.snow_redistribution && (slope.sector == slope.lee)) {
-			// If it is not snowing, use surface snow density on windward slope
-			if (!(hn_slope > 0.)) {
+		if ((snow_redistribution == "SIMPLE" ) && (slope.sector == slope.lee)) {
+			if (!(hn_slope > 0.)) {// If it is not snowing, use surface snow density on windward slope
 				rho_hn_slope = vecXdata[slope.luv].rho_hn;
 			}
-			// Add eroded mass from windward slope
-			if (rho_hn_slope != 0.) {
+			if (rho_hn_slope != 0.) {// Add eroded mass from windward slope
 				hn_slope += vecXdata[slope.luv].ErosionMass / rho_hn_slope;
 			}
 			vecXdata[slope.luv].ErosionMass = 0.;
+		}else if ((snow_redistribution == "ADVANCED") && (slope.sector == slope.lee)) {
+			// Transfer eroded mass from windward slope to lee slope's Xdata object, so we can deposit it later in realMain->runSnowpackModel():
+			if (vecXdata[slope.luv].ErosionMass > 0.) {
+				// Hand over the luv eroded mass to the lee sector. set ErosionMass back to zero
+				vecXdata[slope.sector].RedistributionMass = vecXdata[slope.luv].ErosionMass;
+				vecXdata[slope.luv].ErosionMass = 0.;  /// Maybe not because it is needed for HNW in cumsum.erosion??
+			}
 		}
 		// Update depth of snowfall on slopes.
 		// This may include contributions from drifting snow eroded on the windward (luv) slope.
@@ -4511,23 +4518,37 @@ const std::string LayerData::toString() const
 }
 
 
+// Slope::Slope(const mio::Config& cfg)
+//        : prevailing_wind_dir(0.), nSlopes(0), mainStation(0), sector(0),
+//          first(1), luv(0), lee(0),
+//          north(false), south(false),
+//          snow_erosion(false), mainStationDriftIndex(false),
+//          snow_redistribution(false), luvDriftIndex(false),
+//          sector_width(0)
+// {
+// 	cfg.getValue("NUMBER_SLOPES", "SnowpackAdvanced", nSlopes);
+// 	cfg.getValue("SNOW_EROSION", "SnowpackAdvanced", snow_erosion);
+// 	stringstream ss;
+// 	ss << nSlopes;
+// 	cfg.getValue("SNOW_REDISTRIBUTION", "SnowpackAdvanced", snow_redistribution);
+// 	if (snow_redistribution && !(nSlopes > 1 && nSlopes % 2 == 1))
+// 		throw mio::IOException("Please set NUMBER_SLOPES to 3, 5, 7, or 9 with SNOW_REDISTRIBUTION set! (nSlopes="+ss.str()+")", AT);
+// 	cfg.getValue("PREVAILING_WIND_DIR", "SnowpackAdvanced", prevailing_wind_dir, mio::IOUtils::nothrow);
+// 	sector_width = 360. / static_cast<double>(std::max((unsigned)1, nSlopes-1));
+// }
 Slope::Slope(const mio::Config& cfg)
        : prevailing_wind_dir(0.), nSlopes(0), mainStation(0), sector(0),
-         first(1), luv(0), lee(0),
+         first(1), luv(0), lee(0), opposite(0),
          north(false), south(false),
-         snow_erosion(false), mainStationDriftIndex(false),
-         snow_redistribution(false), luvDriftIndex(false),
+         snow_erosion("NONE"), mainStationDriftIndex(false),
+         luvDriftIndex(false),
          sector_width(0)
 {
 	cfg.getValue("NUMBER_SLOPES", "SnowpackAdvanced", nSlopes);
-	cfg.getValue("SNOW_EROSION", "SnowpackAdvanced", snow_erosion);
-	stringstream ss;
-	ss << nSlopes;
-	cfg.getValue("SNOW_REDISTRIBUTION", "SnowpackAdvanced", snow_redistribution);
-	if (snow_redistribution && !(nSlopes > 1 && nSlopes % 2 == 1))
-		throw mio::IOException("Please set NUMBER_SLOPES to 3, 5, 7, or 9 with SNOW_REDISTRIBUTION set! (nSlopes="+ss.str()+")", AT);
+	snow_erosion = get_erosion(cfg); // Not convinced this should be stored in the Slope object, but ok. 
 	cfg.getValue("PREVAILING_WIND_DIR", "SnowpackAdvanced", prevailing_wind_dir, mio::IOUtils::nothrow);
 	sector_width = 360. / static_cast<double>(std::max((unsigned)1, nSlopes-1));
+	wind_trans24_vec.assign(nSlopes, 0.0);
 }
 
 /**
