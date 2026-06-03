@@ -43,8 +43,8 @@
 	#pragma clang diagnostic ignored "-Wzero-as-null-pointer-constant"
 	#pragma clang diagnostic ignored "-Wsign-conversion"
 #elif defined __GNUC__
-    #pragma GCC diagnostic push
-    #pragma GCC diagnostic ignored "-Weffc++"
+	#pragma GCC diagnostic push
+	#pragma GCC diagnostic ignored "-Weffc++"
 	#pragma GCC diagnostic ignored "-Wctor-dtor-privacy"
 	#pragma GCC diagnostic ignored "-Wzero-as-null-pointer-constant"
 #endif
@@ -57,7 +57,7 @@
 #include <meteoio/thirdParty/Eigen/Core>
 typedef Eigen::Triplet<double> Trip;
 #ifdef __clang__
-    #pragma clang diagnostic pop
+	#pragma clang diagnostic pop
 #elif defined __GNUC__
 	#pragma GCC diagnostic pop
 #endif
