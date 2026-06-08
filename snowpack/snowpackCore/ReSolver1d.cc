@@ -1560,7 +1560,7 @@ void ReSolver1d::SolveRichardsEquation(SnowStation& Xdata, SurfaceFluxes& Sdata,
 						}
 
 						// Prevent degenerate case
-						if(ainv[i_d]==0. && ainv[i_l]==0. && ainv[i_u]==0.) {
+						if(ainv[i_d]==0. && (j==lowernode || ainv[i_l]==0.) && (j==uppernode || ainv[i_u]==0.)) {
 							ainv[i_d]=1.;
 						}
 					}
@@ -1598,7 +1598,7 @@ void ReSolver1d::SolveRichardsEquation(SnowStation& Xdata, SurfaceFluxes& Sdata,
 						}
 
 						// Prevent degenerate case
-						if(ad[i]==0. && adl[i-1]==0. && adu[i]==0.) {
+						if(ad[i]==0. && (i>lowernode || adl[i-1]==0.) && (i<uppernode || adu[i]==0.)) {
 							ad[i]=1.;
 						}
 					}
