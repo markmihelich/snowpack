@@ -97,7 +97,7 @@ Snowpack::Snowpack(const SnowpackConfig& i_cfg)
             allow_adaptive_timestepping(false), research_mode(false), useCanopyModel(false), enforce_measured_snow_heights(false), detect_grass(false),
             soil_flux(false), useSoilLayers(false), coupled_phase_changes(false), combine_elements(false), reduce_n_elements(false), force_add_snowfall(false),
             change_bc(false), meas_tss(false), vw_dendricity(false),
-            enhanced_wind_slab(false), alpine3d(false), ageAlbedo(true), adjust_height_of_meteo_values(true),
+            enhanced_wind_slab(false), snow_erosion("NONE"), snow_redistribution("NONE"), alpine3d(false), ageAlbedo(true), adjust_height_of_meteo_values(true),
             adjust_height_of_wind_value(false), advective_heat(false), heat_begin(0.), heat_end(0.),
             temp_index_degree_day(0.), temp_index_swr_factor(0.), allow_freezing_rain(false), forestfloor_alb(false), rime_index(false), newsnow_lwc(false), read_dsm(false), soil_evaporation(), soil_thermal_conductivity()
 {
@@ -261,6 +261,10 @@ Snowpack::Snowpack(const SnowpackConfig& i_cfg)
 		bond_factor_rh = 1.0;
 	}
 
+	// cfg.getValue("SNOW_EROSION", "SnowpackAdvanced", snow_erosion);
+	// std::transform(snow_erosion.begin(), snow_erosion.end(), snow_erosion.begin(), ::toupper);	// Force upper case
+	snow_erosion = get_erosion(cfg); // read in snow_erosion, and check for legacy values of snow_erosion (TRUE/FALSE are deprecated)
+	snow_redistribution = get_redistribution(cfg); // read in snow_redistribution, and check for legacy values of snow_redistribution (TRUE/FALSE are deprecated)
 	cfg.getValue("NEW_SNOW_GRAIN_SIZE", "SnowpackAdvanced", new_snow_grain_size);
 	new_snow_bond_size = 0.25 * new_snow_grain_size;
 
@@ -1381,44 +1385,57 @@ void Snowpack::setHydrometeorMicrostructure(const CurrentMeteo& Mdata, const boo
 		elem.theta[AIR] = 1. - elem.theta[ICE];  // void content
 	} else { // no Graupel
 		elem.mk = Snowpack::new_snow_marker;
-		if ((Mdata.vw > 2.9) && (hn_density_parameterization == "JORDY")) {
+		
+		/**** Set Dendricity (dd) and Sphericity (sp) for new snow: ****/
+		elem.dd = new_snow_dd;
+		elem.sp = new_snow_sp;
+		// Adapt dd and sp for blowing snow
+		if ( (variant == "ANTARCTICA" || variant == "POLAR")
+			|| (hn_density_parameterization == "BELLAIRE")
+			|| (hn_density_parameterization == "LEHNING_NEW") 
+			) { if (Mdata.vw > 5.) {
+					elem.dd = new_snow_dd_wind;
+					elem.sp = new_snow_sp_wind;
+				}
+		} else if ( 	vw_dendricity 
+					&& 	((hn_density_parameterization == "BELLAIRE") || (hn_density_parameterization == "ZWART")) // 2x Bellaire, Remove?
+				) {
+			const double vw = std::max(0.05, Mdata.vw);
+			elem.dd = (1. - pow(vw/10., 1.57));
+			elem.dd = std::max(0.2, elem.dd);
+		} else if ((Mdata.vw > 2.9) && (hn_density_parameterization == "JORDY")){
 			elem.dd = std::max(0.5, std::min(1.0, Optim::pow2(1.87 - 0.04*Mdata.vw)) );
 			elem.sp = new_snow_sp;
+		} else if (vw_dendricity){
+			// Bert Kruyt's heuristic parameterization, loosely based on (Vionnet et al. 2012 and Zwart 2007):
+			elem.dd = 1.05 - 0.85 / (1.0 + std::exp(-0.5 * (Mdata.vw - 5.5)));
+			elem.dd = std::min(elem.dd, 1.0);
+			elem.sp = 0.375 / (1.0 + exp(-0.9*(Mdata.vw-5)) ) + 0.5 ;
+			elem.sp = std::max(elem.sp, 0.5  );
+			
+			// // Crocus wind-dependent sp an dd parameterization (Vionnet et al. 2012): 
+			// elem.dd = std::min( std::max(1.29 - 0.17*Mdata.vw, 0.20), 1  )
+			// elem.sp = std::min( std::max(0.08*Mdata.VW + 0.38, 0.5), 0.9) .
+		}
+	
+		/**** Now set grain size (rg) and bond size (rb) ****/
+		if (Snowpack::hydrometeor) { // empirical // (hardcoded (False) ln.53)
+			static const double alpha=1.4, beta=-0.08, gamma=-0.15;
+			static const double delta=-0.02;
+			elem.rg = 0.5*(alpha + beta*TA + gamma*Mdata.vw + delta*TA*Mdata.vw);
+			elem.rb = 0.25*elem.rg;
+		} else if ((Mdata.vw > 2.9) && (hn_density_parameterization == "JORDY")) {
 			static const double alpha = 0.9, beta = 0.015, gamma = -0.0062;
 			static const double delta = -0.117, eta=0.0011, phi=-0.0034;
 			elem.rg = std::min(0.5*new_snow_grain_size, std::max(0.15*new_snow_grain_size,
 				alpha + beta*TA + gamma*RH + delta*Mdata.vw
 				+ eta*RH*Mdata.vw + phi*TA*Mdata.vw));
 			elem.rb = 0.4*elem.rg;
-		} else {  // this should just be the default option, and the other clauses set afterwards?
-			elem.dd = new_snow_dd;
-			elem.sp = new_snow_sp;
-			// Adapt dd and sp for blowing snow
-			if (  	(Mdata.vw > 5.) 
-				&&	( 	(variant == "ANTARCTICA" || variant == "POLAR")
-						|| ((hn_density_parameterization == "BELLAIRE")
-						|| (hn_density_parameterization == "LEHNING_NEW")) )
-				) {
-				elem.dd = new_snow_dd_wind;
-				elem.sp = new_snow_sp_wind;
-			} else if ( 	vw_dendricity 
-						&& 	((hn_density_parameterization == "BELLAIRE") || (hn_density_parameterization == "ZWART"))
-					) {
-				const double vw = std::max(0.05, Mdata.vw);
-				elem.dd = (1. - pow(vw/10., 1.57));
-				elem.dd = std::max(0.2, elem.dd);
-			}
-			if (Snowpack::hydrometeor) { // empirical
-				static const double alpha=1.4, beta=-0.08, gamma=-0.15;
-				static const double delta=-0.02;
-				elem.rg = 0.5*(alpha + beta*TA + gamma*Mdata.vw + delta*TA*Mdata.vw);
-				elem.rb = 0.25*elem.rg;
-			} else {
-				elem.rg = new_snow_grain_size/2.;
-				elem.rb = new_snow_bond_size/2.;
-				if (((Mdata.vw_avg >= SnLaws::event_wind_lowlim) && (Mdata.rh_avg >= rh_lowlim))) {
-					elem.rb = std::min(bond_factor_rh*elem.rb, Metamorphism::max_grain_bond_ratio*elem.rg);
-				}
+		} else {
+			elem.rg = new_snow_grain_size/2.;
+			elem.rb = new_snow_bond_size/2.;
+			if (((Mdata.vw_avg >= SnLaws::event_wind_lowlim) && (Mdata.rh_avg >= rh_lowlim))) {
+				elem.rb = std::min(bond_factor_rh*elem.rb, Metamorphism::max_grain_bond_ratio*elem.rg);
 			}
 		}
 	} // end no Graupel
@@ -1613,7 +1630,8 @@ void Snowpack::compTechnicalSnow(const CurrentMeteo& Mdata, SnowStation& Xdata, 
 /**
  * @brief Determines whether new snow elements are added on top of the snowpack
  * - If enforce_measured_snow_heights=0 (research mode), the new snow height corresponding to the cumulated
- *   new snow water equivalent cumu_precip must be greater than HEIGHT_NEW_ELEM to allow adding elements.
+ *   new snow water equivalent cumu_precip must be greater than HEIGHT_NEW_ELEM to allow adding elements, 
+ * 	 unless force_add_snowfall is true (which is the case for redepositSnow - to allow for small amounts of wind deposition).
  * - In case of virtual slopes, uses new snow depth and density from either flat field or luv slope
  * - The first thing is to compute the height of each element in the snow layer. For now,
  *   instead of trying to find an optimal number of elements, we will define the number of new
@@ -1973,6 +1991,85 @@ void Snowpack::compSnowFall(CurrentMeteo& Mdata, SnowStation& Xdata, double& cum
 }
 
 /**
+ * @brief Add snow layers that originate from wind-transported snow being deposited, using the event-driven deposition scheme.
+ * @param Mdata Meteorological data (pass by value, since we modify it)
+ * @param Xdata Snow cover data
+ * @param redeposit_mass cumulated amount of snow deposition (kg m-2)
+ * @param density_redep allow for different density setting for the redeposited snow:
+ * 	 - "EVENT" (default): use the EVENT scheme from Groot-Zwaaftink (this is the default if nothing is set - see Snowpack.h),
+ * 	 - "PARAMETERIZED": to use the same hn_density_parameterization as regular snowfall (set in ini file or default LEHNING_NEW), 
+ *   -  a member of the hn_density_parameterization: to use a specific scheme other than the one used for 'normal' snowfall. 
+ */
+void Snowpack::RedepositSnow(CurrentMeteo Mdata, SnowStation& Xdata, SurfaceFluxes& Sdata, double redeposit_mass, const std::string density_redep)
+{
+	// Backup settings we are going to override:
+	const bool tmp_force_add_snowfall = force_add_snowfall;
+	const std::string tmp_hn_density = hn_density;
+	const std::string tmp_hn_density_param = hn_density_parameterization;
+	const std::string tmp_variant = variant;
+	const bool tmp_enforce_measured_snow_heights = enforce_measured_snow_heights;
+	const double tmp_Xdata_hn = Xdata.hn;
+	const double tmp_Xdata_rho_hn = Xdata.rho_hn;
+	const mio::Date tmp_MdataDate = Mdata.date;
+	
+	// Deposition mode settings:
+	double tmp_psum = redeposit_mass;
+	force_add_snowfall = true;
+	
+	// set the density of the redeposited snow:
+	if (density_redep == "EVENT" ) {
+		hn_density = "EVENT";
+		// The EVENT scheme uses vw_avg and rh_avg in the calculations. In the REDEPOSIT scheme, we force the use of instantaneous values for wind speed and relative humidity:
+		Mdata.vw_avg = Mdata.vw;
+		Mdata.rh_avg = Mdata.rh;
+	}else if (density_redep == "PARAMETERIZED"){ //use same density as hn_density_parameterization
+		hn_density = "PARAMETERIZED";	
+	} else { // use a specific scheme from the hn_density_parameterizations in Laws_sn.cc
+		hn_density = "PARAMETERIZED";
+		hn_density_parameterization = density_redep;
+	}
+	// prn_msg(__FILE__, __LINE__, "msg+", Mdata.date, "ReDepositing) w/ total mass %.3lf kg/m2 with hn_density %s and hn_denisty_param%s ", Xdata.ErosionMass, hn_density.c_str(), hn_density_parameterization.c_str());
+	
+	if (variant=="ANTARCTICA") variant = "POLAR";		// Ensure that the ANTARCTICA wind speed limits are *not* used.
+	enforce_measured_snow_heights = false;
+	Mdata.psum = redeposit_mass; Mdata.psum_ph = 0.; // PSUM driven deposition, so psum>0. No rain so psum_ph=0.
+	Xdata.hn = 0.; // note that for normal snowfall, vslopes receive snowfall from Xdata.hn, but here we set it to 0  for all slopes.
+	
+	/** Below needs ErosionAge added to SnowStation class */
+	// if (Xdata.ErosionAge != Constants::undefined && redeposit_keep_age) {
+	// 	mio::Date EnforcedDepositionDate(Xdata.ErosionAge, Mdata.date.getTimeZone());
+	// 	Mdata.date = EnforcedDepositionDate;
+	// }
+
+	// if this redeposit scheme is used for snow_distribution (in Main.cc), luv eroded snow can be deposited on the bare lee ground before runSnowpackModel is called, and t_surf is not yet set.
+	// In this case, we need to set t_surf so the temperature profile can be properly computed after deposition.
+	if (t_surf == Constants::undefined || t_surf == 0.0) {
+		t_surf = std::min(Constants::meltfreeze_tk , Xdata.Ndata[Xdata.getNumberOfNodes()-1].T);
+	}
+
+	// Add eroded snow:
+	compSnowFall(Mdata, Xdata, tmp_psum, Sdata);  //tmp_psum = redeposit_mass. But note that vslopes (normally) receive snowfall from Xdata.hn.
+	
+	// Save the redeposited snow and its density in Xdata:
+	Xdata.hn_redeposit = Xdata.hn;
+	Xdata.rho_hn_redeposit = Xdata.rho_hn;
+
+	// Set back original settings:
+	force_add_snowfall = tmp_force_add_snowfall;
+	hn_density = tmp_hn_density;
+	hn_density_parameterization = tmp_hn_density_param;
+	variant = tmp_variant;
+	enforce_measured_snow_heights = tmp_enforce_measured_snow_heights;
+	Mdata.date = tmp_MdataDate;
+	Xdata.hn = tmp_Xdata_hn; // reset to original value
+	Xdata.rho_hn = tmp_Xdata_rho_hn; // reset to original value
+}	
+
+
+
+
+
+/**
  * @brief The near future (s. below) has arrived on Wednesday Feb. 6, when it was finally snowing
  * in Davos and Sergey, Michael and Perry were working furiously on SNOWPACK again. Michael
  * prepared the coupling of the model to the energy balance model of Olivia and his own snow
@@ -2038,7 +2135,7 @@ void Snowpack::runSnowpackModel(CurrentMeteo& Mdata, SnowStation& Xdata, double&
 	// ADJUST_HEIGHT_OF_METEO_VALUE is checked at each call to allow different
 	// cfg values for different pixels in Alpine3D
 	cfg.getValue("ADJUST_HEIGHT_OF_METEO_VALUES", "SnowpackAdvanced", adjust_height_of_meteo_values);
-
+	const string density_redeposit = cfg.get("DENSITY_REDEPOSIT", "SnowpackAdvanced");
 
 	try {
 		//since precipitation phase is a little less intuitive than other, measured parameters, make sure it is provided
@@ -2057,6 +2154,13 @@ void Snowpack::runSnowpackModel(CurrentMeteo& Mdata, SnowStation& Xdata, double&
 			}
 		}
 
+		// If there is luv-eroded snow available to be deposited on the lee slope, we do so with the RedepositSnow function. 
+		//  (Note that SIMPLE redistribution is handled in Main.cc->dataForCurrentTimeStep)
+        if (Xdata.RedistributionMass > 0. && snow_redistribution == "ADVANCED") { 
+            RedepositSnow(Mdata, Xdata, Sdata, Xdata.RedistributionMass, density_redeposit);
+            Xdata.RedistributionMass = 0.;
+        }
+
 		// If it is SNOWING, find out how much, prepare for new FEM data. If raining, cumu_precip is set back to 0
 		compSnowFall(Mdata, Xdata, cumu_precip, Sdata);
 
@@ -2066,6 +2170,17 @@ void Snowpack::runSnowpackModel(CurrentMeteo& Mdata, SnowStation& Xdata, double&
 		if (!alpine3d) { //HACK: we need to set to 0 the external drift
 			double tmp=0.;
 			snowdrift.compSnowDrift(Mdata, Xdata, Sdata, tmp);
+
+			// Redeposit eroded snow on same slope in case of snow_erosion=REDEPOSIT: 
+			if (snow_erosion == "REDEPOSIT" && Xdata.ErosionMass > 0. ) {
+				if ((snow_redistribution!="NONE") && !Xdata.windward && !Xdata.leeward) {
+					// Redeposit snow if slope is 1) Main Station 2) not luv 3) not lee (lee deposition is handled by snow_redistribution in Main.cc and above)
+					RedepositSnow(Mdata, Xdata, Sdata, Xdata.ErosionMass, density_redeposit);
+				}else if (snow_redistribution=="NONE")	{ // if snow_redistribution is not set, we redeposit snow on all slopes.
+					RedepositSnow(Mdata, Xdata, Sdata, Xdata.ErosionMass, density_redeposit);
+				}
+			}
+
 		} else
 			snowdrift.compSnowDrift(Mdata, Xdata, Sdata, cumu_precip);
 

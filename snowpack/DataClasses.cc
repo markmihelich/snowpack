@@ -1960,7 +1960,8 @@ SnowStation::SnowStation(const bool& i_useCanopyModel, const bool& i_useSoilLaye
                          const bool& i_useSeaIceModule, const bool& i_allow_inflate) :
 	meta(), cos_sl(1.), sector(0), Cdata(), Seaice(nullptr), pAlbedo(0.), Albedo(0.),
 	SoilAlb(0.), SoilEmissivity(0.), BareSoil_z0(0.), SoilNode(0), Ground(0.),
-	cH(0.), mH(IOUtils::nodata), mass_sum(0.), swe(0.), lwc_sum(0.), lwc_sum_soil(0.), swc_sum_soil(0), hn(0.), rho_hn(0.), rime_hn(0.), ErosionLevel(0), ErosionMass(0.),
+	cH(0.), mH(IOUtils::nodata), mass_sum(0.), swe(0.), lwc_sum(0.), lwc_sum_soil(0.), swc_sum_soil(0), hn(0.), rho_hn(0.), rime_hn(0.), 
+	hn_redeposit(0.), rho_hn_redeposit(0.), ErosionLevel(0), ErosionMass(0.), RedistributionMass(0.),
 	S_class1(0), S_class2(0), S_d(0.), z_S_d(0.), S_n(0.), z_S_n(0.),
 	S_s(0.), z_S_s(0.), S_4(0.), z_S_4(0.), S_5(0.), z_S_5(0.),
 	Ndata(), Edata(), Kt(NULL), ColdContent(0.), ColdContentSoil(0.), dIntEnergy(0.), dIntEnergySoil(0.), meltFreezeEnergy(0.), meltFreezeEnergySoil(0.),
@@ -1993,7 +1994,8 @@ SnowStation::SnowStation(const SnowpackConfig& cfg, const bool& i_isAlpine3D, co
 SnowStation::SnowStation(const SnowStation& c) :
 	meta(c.meta), cos_sl(c.cos_sl), sector(c.sector), Cdata(c.Cdata), Seaice(c.Seaice), pAlbedo(c.pAlbedo), Albedo(c.Albedo),
 	SoilAlb(c.SoilAlb), SoilEmissivity(c.SoilEmissivity), BareSoil_z0(c.BareSoil_z0), SoilNode(c.SoilNode), Ground(c.Ground),
-	cH(c.cH), mH(c.mH), mass_sum(c.mass_sum), swe(c.swe), lwc_sum(c.lwc_sum), lwc_sum_soil(c.lwc_sum_soil), swc_sum_soil(c.swc_sum_soil), hn(c.hn), rho_hn(c.rho_hn), rime_hn(c.rime_hn), ErosionLevel(c.ErosionLevel), ErosionMass(c.ErosionMass),
+	cH(c.cH), mH(c.mH), mass_sum(c.mass_sum), swe(c.swe), lwc_sum(c.lwc_sum), lwc_sum_soil(c.lwc_sum_soil), swc_sum_soil(c.swc_sum_soil), hn(c.hn), rho_hn(c.rho_hn), rime_hn(c.rime_hn), 
+	hn_redeposit(c.hn_redeposit), rho_hn_redeposit(c.rho_hn_redeposit), ErosionLevel(c.ErosionLevel), ErosionMass(c.ErosionMass),  RedistributionMass(c.RedistributionMass),
 	S_class1(c.S_class1), S_class2(c.S_class2), S_d(c.S_d), z_S_d(c.z_S_d), S_n(c.S_n), z_S_n(c.z_S_n),
 	S_s(c.S_s), z_S_s(c.z_S_s), S_4(c.S_4), z_S_4(c.z_S_4), S_5(c.S_5), z_S_5(c.z_S_5),
 	Ndata(c.Ndata), Edata(c.Edata), Kt(NULL), ColdContent(c.ColdContent), ColdContentSoil(c.ColdContentSoil), dIntEnergy(c.dIntEnergy), dIntEnergySoil(c.dIntEnergySoil), meltFreezeEnergy(c.meltFreezeEnergy), meltFreezeEnergySoil(c.meltFreezeEnergySoil),
@@ -2037,8 +2039,11 @@ SnowStation& SnowStation::operator=(const SnowStation& source) {
 		hn = source.hn;
 		rho_hn = source.rho_hn;
 		rime_hn = source.rime_hn;
+		hn_redeposit = source.hn_redeposit;
+		rho_hn_redeposit = source.rho_hn_redeposit;
 		ErosionLevel = source.ErosionLevel;
 		ErosionMass = source.ErosionMass;
+		RedistributionMass = source.RedistributionMass;
 		S_class1 = source.S_class1;
 		S_class2 = source.S_class2;
 		S_d = source.S_d;
@@ -2062,6 +2067,7 @@ SnowStation& SnowStation::operator=(const SnowStation& source) {
 		meltFreezeEnergySoil = source.meltFreezeEnergySoil;
 		ReSolver_dt = source.ReSolver_dt;
 		windward = source.windward;
+		leeward = source.leeward;
 		TimeCountDeltaHS = source.TimeCountDeltaHS;
 		nNodes = source.nNodes;
 		nElems = source.nElems;
@@ -3201,8 +3207,11 @@ std::ostream& operator<<(std::ostream& os, const SnowStation& data)
 	os.write(reinterpret_cast<const char*>(&data.hn), sizeof(data.hn));
 	os.write(reinterpret_cast<const char*>(&data.rho_hn), sizeof(data.rho_hn));
 	os.write(reinterpret_cast<const char*>(&data.rime_hn), sizeof(data.rime_hn));
+	os.write(reinterpret_cast<const char*>(&data.hn_redeposit), sizeof(data.hn_redeposit));
+	os.write(reinterpret_cast<const char*>(&data.rho_hn_redeposit), sizeof(data.rho_hn_redeposit));
 	os.write(reinterpret_cast<const char*>(&data.ErosionLevel), sizeof(data.ErosionLevel));
 	os.write(reinterpret_cast<const char*>(&data.ErosionMass), sizeof(data.ErosionMass));
+	os.write(reinterpret_cast<const char*>(&data.RedistributionMass), sizeof(data.RedistributionMass));
 	os.write(reinterpret_cast<const char*>(&data.S_class1), sizeof(data.S_class1));
 	os.write(reinterpret_cast<const char*>(&data.S_class2), sizeof(data.S_class2));
 	os.write(reinterpret_cast<const char*>(&data.S_d), sizeof(data.S_d));
@@ -3233,6 +3242,7 @@ std::ostream& operator<<(std::ostream& os, const SnowStation& data)
 	os.write(reinterpret_cast<const char*>(&data.meltFreezeEnergySoil), sizeof(data.meltFreezeEnergySoil));
 	os.write(reinterpret_cast<const char*>(&data.ReSolver_dt), sizeof(data.ReSolver_dt));
 	os.write(reinterpret_cast<const char*>(&data.windward), sizeof(data.windward));
+	os.write(reinterpret_cast<const char*>(&data.leeward), sizeof(data.leeward));
 	os.write(reinterpret_cast<const char*>(&data.TimeCountDeltaHS), sizeof(data.TimeCountDeltaHS));
 
 	//static member variables
@@ -3286,8 +3296,11 @@ std::istream& operator>>(std::istream& is, SnowStation& data)
 	is.read(reinterpret_cast<char*>(&data.hn), sizeof(data.hn));
 	is.read(reinterpret_cast<char*>(&data.rho_hn), sizeof(data.rho_hn));
 	is.read(reinterpret_cast<char*>(&data.rime_hn), sizeof(data.rime_hn));
+	is.read(reinterpret_cast<char*>(&data.hn_redeposit), sizeof(data.hn_redeposit));
+	is.read(reinterpret_cast<char*>(&data.rho_hn_redeposit), sizeof(data.rho_hn_redeposit));
 	is.read(reinterpret_cast<char*>(&data.ErosionLevel), sizeof(data.ErosionLevel));
 	is.read(reinterpret_cast<char*>(&data.ErosionMass), sizeof(data.ErosionMass));
+	is.read(reinterpret_cast<char*>(&data.RedistributionMass), sizeof(data.RedistributionMass));
 	is.read(reinterpret_cast<char*>(&data.S_class1), sizeof(data.S_class1));
 	is.read(reinterpret_cast<char*>(&data.S_class2), sizeof(data.S_class2));
 	is.read(reinterpret_cast<char*>(&data.S_d), sizeof(data.S_d));
@@ -3321,6 +3334,7 @@ std::istream& operator>>(std::istream& is, SnowStation& data)
 	is.read(reinterpret_cast<char*>(&data.meltFreezeEnergySoil), sizeof(data.meltFreezeEnergySoil));
 	is.read(reinterpret_cast<char*>(&data.ReSolver_dt), sizeof(data.ReSolver_dt));
 	is.read(reinterpret_cast<char*>(&data.windward), sizeof(data.windward));
+	is.read(reinterpret_cast<char*>(&data.leeward), sizeof(data.leeward));
 	is.read(reinterpret_cast<char*>(&data.TimeCountDeltaHS), sizeof(data.TimeCountDeltaHS));
 
 	//static member variables
@@ -3369,7 +3383,7 @@ const std::string SnowStation::toString() const
 	os << "Snow:\tMeasured HS=" << mH << " Calculated HS=" << cH << " SWE=" << swe << " LWCtot" << lwc_sum << " LWCtotSoil" << lwc_sum_soil << " SWCtotSoil" << swc_sum_soil << " New snow=" << hn << " of density=" << rho_hn << "\n";
 	os << "Snow Albedo:\tAlbedo=" << Albedo << " parametrized Albedo=" << pAlbedo << "\n";
 	os << "Energy:\tColdContent=" << ColdContent << " dIntEnergy=" << dIntEnergy;
-	os << "Snowdrift:\tsector=" << sector << " windward=" << windward << " ErosionLevel=" << ErosionLevel << " ErosionMass=" << ErosionMass << "\n";
+	os << "Snowdrift:\tsector=" << sector << " windward=" << windward << " leeward=" << leeward << " ErosionLevel=" << ErosionLevel << " ErosionMass=" << ErosionMass << "RedistributionMass="<< RedistributionMass << "\n";
 	os << "TimeCountDeltaHS:           " << TimeCountDeltaHS << "\n";
 	os << "Stability:\tS_d(" << z_S_d << ")=" << S_d << " S_n(" << z_S_n << ")=" << S_n << " S_s(" << z_S_s << ")=" << S_s;
 	os << " S_1=" << S_class1 << " S_2=" << S_class2 << " S_4(" << z_S_4 << ")=" << S_4 << " S_5(" << z_S_5 << ")=" << S_5 << "\n";
@@ -3915,6 +3929,7 @@ void CurrentMeteo::dataForCurrentTimeStep(SurfaceFluxes& surfFluxes, std::vector
 	if (tss == mio::IOUtils::nodata) {
 		cfg.addKey("MEAS_TSS", "Snowpack", "false");
 	}
+	const std::string snow_redistribution = get_redistribution(cfg);
 
 	// Reset Surface and Canopy Data to zero if you seek current values
 	const bool avgsum_time_series = cfg.get("AVGSUM_TIME_SERIES", "Output");
@@ -4000,19 +4015,25 @@ void CurrentMeteo::dataForCurrentTimeStep(SurfaceFluxes& surfFluxes, std::vector
 		}
 		/*
 		 * Snow redistribution on slopes: Add windward eroded snow to lee slope
-		 * These are very important lines: Note that deposition is treated here (lee)
-		 * while erosion is treated in SnowDrift.c (windward).
+		 * These are very important lines: Note that deposition is treated here (lee) while erosion is treated in SnowDrift.cc (windward).
+		 * The 'original' snow redistribution scheme is now called SIMPLE (previously TRUE)
+		 * The ADVANCED scheme uses Snowpack::RedepositSnow to modify density based on wind speed, TA and (optionally) RH, depending on the choice for DENSITY_REDEPOSIT
 		*/
-		if (slope.snow_redistribution && (slope.sector == slope.lee)) {
-			// If it is not snowing, use surface snow density on windward slope
-			if (!(hn_slope > 0.)) {
+		if ((snow_redistribution == "SIMPLE" ) && (slope.sector == slope.lee)) {
+			if (!(hn_slope > 0.)) {// If it is not snowing, use surface snow density on windward slope
 				rho_hn_slope = vecXdata[slope.luv].rho_hn;
 			}
-			// Add eroded mass from windward slope
-			if (rho_hn_slope != 0.) {
+			if (rho_hn_slope != 0.) {// Add eroded mass from windward slope
 				hn_slope += vecXdata[slope.luv].ErosionMass / rho_hn_slope;
 			}
 			vecXdata[slope.luv].ErosionMass = 0.;
+		}else if ((snow_redistribution == "ADVANCED") && (slope.sector == slope.lee)) {
+			// Transfer eroded mass from windward slope to lee slope's Xdata object, so we can deposit it later in realMain->runSnowpackModel():
+			if (vecXdata[slope.luv].ErosionMass > 0.) {
+				// Hand over the luv eroded mass to the lee sector. set ErosionMass back to zero
+				vecXdata[slope.sector].RedistributionMass = vecXdata[slope.luv].ErosionMass;
+				vecXdata[slope.luv].ErosionMass = 0.;  /// Maybe not because it is needed for HNW in cumsum.erosion??
+			}
 		}
 		// Update depth of snowfall on slopes.
 		// This may include contributions from drifting snow eroded on the windward (luv) slope.
@@ -4497,23 +4518,37 @@ const std::string LayerData::toString() const
 }
 
 
+// Slope::Slope(const mio::Config& cfg)
+//        : prevailing_wind_dir(0.), nSlopes(0), mainStation(0), sector(0),
+//          first(1), luv(0), lee(0),
+//          north(false), south(false),
+//          snow_erosion(false), mainStationDriftIndex(false),
+//          snow_redistribution(false), luvDriftIndex(false),
+//          sector_width(0)
+// {
+// 	cfg.getValue("NUMBER_SLOPES", "SnowpackAdvanced", nSlopes);
+// 	cfg.getValue("SNOW_EROSION", "SnowpackAdvanced", snow_erosion);
+// 	stringstream ss;
+// 	ss << nSlopes;
+// 	cfg.getValue("SNOW_REDISTRIBUTION", "SnowpackAdvanced", snow_redistribution);
+// 	if (snow_redistribution && !(nSlopes > 1 && nSlopes % 2 == 1))
+// 		throw mio::IOException("Please set NUMBER_SLOPES to 3, 5, 7, or 9 with SNOW_REDISTRIBUTION set! (nSlopes="+ss.str()+")", AT);
+// 	cfg.getValue("PREVAILING_WIND_DIR", "SnowpackAdvanced", prevailing_wind_dir, mio::IOUtils::nothrow);
+// 	sector_width = 360. / static_cast<double>(std::max((unsigned)1, nSlopes-1));
+// }
 Slope::Slope(const mio::Config& cfg)
        : prevailing_wind_dir(0.), nSlopes(0), mainStation(0), sector(0),
-         first(1), luv(0), lee(0),
+         first(1), luv(0), lee(0), opposite(0),
          north(false), south(false),
-         snow_erosion(false), mainStationDriftIndex(false),
-         snow_redistribution(false), luvDriftIndex(false),
+         snow_erosion("NONE"), mainStationDriftIndex(false),
+         luvDriftIndex(false),
          sector_width(0)
 {
 	cfg.getValue("NUMBER_SLOPES", "SnowpackAdvanced", nSlopes);
-	cfg.getValue("SNOW_EROSION", "SnowpackAdvanced", snow_erosion);
-	stringstream ss;
-	ss << nSlopes;
-	cfg.getValue("SNOW_REDISTRIBUTION", "SnowpackAdvanced", snow_redistribution);
-	if (snow_redistribution && !(nSlopes > 1 && nSlopes % 2 == 1))
-		throw mio::IOException("Please set NUMBER_SLOPES to 3, 5, 7, or 9 with SNOW_REDISTRIBUTION set! (nSlopes="+ss.str()+")", AT);
+	snow_erosion = get_erosion(cfg); // Not convinced this should be stored in the Slope object, but ok. 
 	cfg.getValue("PREVAILING_WIND_DIR", "SnowpackAdvanced", prevailing_wind_dir, mio::IOUtils::nothrow);
 	sector_width = 360. / static_cast<double>(std::max((unsigned)1, nSlopes-1));
+	wind_trans24_vec.assign(nSlopes, 0.0);
 }
 
 /**

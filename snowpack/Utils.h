@@ -40,7 +40,7 @@
 //switch to a real, standard compliant compiler
 	#define snprintf _snprintf
 #endif
-
+using namespace std;
 /**
 * @brief Return the library version
 * @return library version string
@@ -81,6 +81,24 @@ void cumulate(double& accu, const double value);
 void checkOldOutputFiles(const mio::Date& i_date, const std::string& stationID);
 
 double getPerpSensorPosition(const bool& useSoilLayers, const double& z_vert, const double& hs_ref, const double& Ground, const double& SlopeAngle);
+
+std::string get_erosion(const SnowpackConfig& cfg,  const bool prnt_wrn = false);
+
+std::string get_redistribution(const SnowpackConfig& cfg,  const bool prnt_wrn = false ); /* [optional] print warning if legacy value is used.  default is false*/
+
+void check_legacy_ini(const SnowpackConfig& cfg);
+
+double get_erosion_limit(const SnowpackConfig& cfg);
+
+class Warning {
+public:
+    Warning(const std::string& msg, const std::string& file, int line) {
+        std::cerr << "[WARNING] " << msg
+                  << " [at " << file << ":" << line << "]" << std::endl;
+    }
+};
+
+#define WARN(msg) Warning((msg), __FILE__, __LINE__)
 
 /**
  * @name MACRO definitions (to be replaced by proper functions some day)

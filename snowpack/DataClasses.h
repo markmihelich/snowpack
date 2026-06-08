@@ -602,8 +602,11 @@ class SnowStation {
 		double hn;                  ///< Depth of new snow to be used on slopes
 		double rho_hn;              ///< Density of new snow to be used on slopes
 		double rime_hn;             ///< rime of new snow to be used on slopes
+		double hn_redeposit;        ///< Depth of redeposited snow (REDEPOSIT mode)
+		double rho_hn_redeposit;    ///< Density of redeposited snow (REDEPOSIT mode)
 		size_t ErosionLevel;        ///< Element where snow erosion stopped previously for the drift index
 		double ErosionMass;         ///< Eroded mass either real or virtually (storage if less than one element)
+		double RedistributionMass;  ///< Mass redistributed from luv to lee slope when snow_redistribution==ADVANCED
 		char S_class1;              ///< Stability class based on hand hardness, grain class ...
 		char S_class2;              ///< Stability class based on hand hardness, grain class ...
 		double S_d;                 ///< Minimum deformation rate stability index
@@ -627,6 +630,7 @@ class SnowStation {
 		double meltFreezeEnergySoil;///< Melt freeze part of internal energy change of soil (J m-2)
 		double ReSolver_dt;         ///< Last used RE time step in the previous SNOWPACK time step
 		bool windward;              ///< True for windward (luv) slope
+		bool leeward;              	///< True for leeward (lee) slope, so we know which slope to deposit snow on (and not erode there).
 		double TimeCountDeltaHS;    ///< Time counter tracking erroneous settlement in operational mode
 		static const double comb_thresh_l_ratio, comb_thresh_ice, comb_thresh_water;
 		static const double comb_thresh_dd, comb_thresh_sp, comb_thresh_rg;
@@ -807,7 +811,7 @@ class RunInfo {
 };
 
 /**
- * @brief Slope a C. Fierz class ;-) to handle the multiple expositions in Snowpack standalone
+ * @class Slope a C. Fierz class ;-)
  */
 class Slope {
 
@@ -821,9 +825,12 @@ class Slope {
 		unsigned int first;        ///< first virtual slope station in computing sequence
 		unsigned int luv;
 		unsigned int lee;
+		unsigned int opposite;
 		bool north, south;
-		bool snow_erosion, mainStationDriftIndex;
-		bool snow_redistribution, luvDriftIndex;
+		std::string snow_erosion;
+		bool mainStationDriftIndex;
+		bool luvDriftIndex;
+		std::vector<double> wind_trans24_vec; // actually store the 24 drift per sector, no all mixed up.
 
 		unsigned int getSectorDir(const double& dir_or_expo) const;
 		void setSlope(const unsigned int slope_sequence, std::vector<SnowStation>& vecXdata, double& wind_dir);
@@ -868,13 +875,14 @@ class Cumsum {
 
 	public:
 		Cumsum(const unsigned int nSlopes) : precip(0.),
-          drift(0.), snow(0.), runoff(0.), rain(0.), dhs_corr(0.), mass_corr(0.),
-          erosion(nSlopes, 0.) {}
+          snow(0.), runoff(0.), rain(0.), dhs_corr(0.), mass_corr(0.),
+          erosion(nSlopes, 0.), drift(nSlopes, 0.) {}
 
 		double precip;
-		double drift, snow, runoff, rain;
+		double snow, runoff, rain;
 		double dhs_corr, mass_corr; // inflate/deflate variables
 		std::vector<double> erosion; // Cumulated eroded mass; dumped to file as rate
+		std::vector<double> drift; // drifted snow per slope.sector
 };
 
 /**
