@@ -1141,7 +1141,7 @@ double SnLaws::newSnowDensityPara(const std::string& i_hn_model,
 		double rho_t = 0.;
 		
 		// wind dependent part (eqn 4 in Krampe et al. 2021)
-		const double rho_w = 25 + 250 * (1- exp(-0.2*(VW-5,0)));   
+		const double rho_w = 25. + 250. * (1.- exp(-0.2*(VW-5.)));   
 		// Temperature dependent part :
 		const double Twb = wetBulbTempStull(TA, RH);
 		if (TA >= -15 ){ //eqn 2 in Krampe et al. 2021
