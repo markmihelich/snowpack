@@ -712,10 +712,6 @@ inline void real_main (int argc, char *argv[])
 
 					// Dump
 					const size_t i_hz = (mn_ctrl.HzStep > 0) ? mn_ctrl.HzStep - 1 : 0;
-					size_t i_hz0 = (mn_ctrl.HzStep > 1) ? mn_ctrl.HzStep - 2 : 0;
-					if (slope.mainStationDriftIndex)
-						i_hz0 = i_hz;
-					const double wind_trans24 = (slope.sector == slope.mainStation) ? qr_Hdata.at(i_hz0).wind_trans24 : qr_Hdata.at(i_hz).wind_trans24;
 					ProcessDat tmpHdata = qr_Hdata.at(i_hz);			// Temporary ProcessDat object for output
 					tmpHdata.dhs_corr = cumsum.dhs_corr; cumsum.dhs_corr = 0.;	// overwrite the inflate/deflate variables
 					tmpHdata.mass_corr = cumsum.mass_corr; cumsum.mass_corr = 0.;

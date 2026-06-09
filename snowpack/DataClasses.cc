@@ -1965,7 +1965,7 @@ SnowStation::SnowStation(const bool& i_useCanopyModel, const bool& i_useSoilLaye
 	S_class1(0), S_class2(0), S_d(0.), z_S_d(0.), S_n(0.), z_S_n(0.),
 	S_s(0.), z_S_s(0.), S_4(0.), z_S_4(0.), S_5(0.), z_S_5(0.),
 	Ndata(), Edata(), Kt(NULL), ColdContent(0.), ColdContentSoil(0.), dIntEnergy(0.), dIntEnergySoil(0.), meltFreezeEnergy(0.), meltFreezeEnergySoil(0.),
-	ReSolver_dt(-1), windward(false), TimeCountDeltaHS(0.), allow_inflate(i_allow_inflate), useCanopyModel(i_useCanopyModel), 
+	ReSolver_dt(-1), windward(false), leeward(false), TimeCountDeltaHS(0.), allow_inflate(i_allow_inflate), useCanopyModel(i_useCanopyModel), 
 	nNodes(0), nElems(0), maxElementID(0), useSoilLayers(i_useSoilLayers), isAlpine3D(i_isAlpine3D)
 {
 	if (i_useSeaIceModule)
@@ -1976,11 +1976,11 @@ SnowStation::SnowStation(const bool& i_useCanopyModel, const bool& i_useSoilLaye
 
 SnowStation::SnowStation(const SnowpackConfig& cfg, const bool& i_isAlpine3D, const bool& isOperational) : meta(), cos_sl(1.), sector(0), Cdata(), Seaice(nullptr), pAlbedo(0.), Albedo(0.),
 	SoilAlb(0.), SoilEmissivity(0.), BareSoil_z0(0.), SoilNode(0), Ground(0.),
-	cH(0.), mH(IOUtils::nodata), mass_sum(0.), swe(0.), lwc_sum(0.), lwc_sum_soil(0.), swc_sum_soil(0), hn(0.), rho_hn(0.), rime_hn(0.), ErosionLevel(0), ErosionMass(0.),
+	cH(0.), mH(IOUtils::nodata), mass_sum(0.), swe(0.), lwc_sum(0.), lwc_sum_soil(0.), swc_sum_soil(0), hn(0.), rho_hn(0.), rime_hn(0.), hn_redeposit(0.), rho_hn_redeposit(0.), ErosionLevel(0), ErosionMass(0.), RedistributionMass(0.),
 	S_class1(0), S_class2(0), S_d(0.), z_S_d(0.), S_n(0.), z_S_n(0.),
 	S_s(0.), z_S_s(0.), S_4(0.), z_S_4(0.), S_5(0.), z_S_5(0.),
 	Ndata(), Edata(), Kt(NULL), ColdContent(0.), ColdContentSoil(0.), dIntEnergy(0.), dIntEnergySoil(0.), meltFreezeEnergy(0.), meltFreezeEnergySoil(0.),
-	ReSolver_dt(-1), windward(false), TimeCountDeltaHS(0.), allow_inflate(cfg.get("INFLATE_ALLOW", "Snowpack", isOperational)), useCanopyModel(cfg.get("CANOPY", "Snowpack")),
+	ReSolver_dt(-1), windward(false), leeward(false), TimeCountDeltaHS(0.), allow_inflate(cfg.get("INFLATE_ALLOW", "Snowpack", isOperational)), useCanopyModel(cfg.get("CANOPY", "Snowpack")),
 	nNodes(0), nElems(0), maxElementID(0), useSoilLayers(cfg.get("SNP_SOIL", "Snowpack")), isAlpine3D(i_isAlpine3D)
 {
 	const std::string variant = cfg.get("VARIANT", "SnowpackAdvanced");
@@ -1999,7 +1999,7 @@ SnowStation::SnowStation(const SnowStation& c) :
 	S_class1(c.S_class1), S_class2(c.S_class2), S_d(c.S_d), z_S_d(c.z_S_d), S_n(c.S_n), z_S_n(c.z_S_n),
 	S_s(c.S_s), z_S_s(c.z_S_s), S_4(c.S_4), z_S_4(c.z_S_4), S_5(c.S_5), z_S_5(c.z_S_5),
 	Ndata(c.Ndata), Edata(c.Edata), Kt(NULL), ColdContent(c.ColdContent), ColdContentSoil(c.ColdContentSoil), dIntEnergy(c.dIntEnergy), dIntEnergySoil(c.dIntEnergySoil), meltFreezeEnergy(c.meltFreezeEnergy), meltFreezeEnergySoil(c.meltFreezeEnergySoil),
-	ReSolver_dt(-1), windward(c.windward), TimeCountDeltaHS(c.TimeCountDeltaHS), allow_inflate(c.allow_inflate), useCanopyModel(c.useCanopyModel),
+	ReSolver_dt(-1), windward(c.windward), leeward(c.leeward), TimeCountDeltaHS(c.TimeCountDeltaHS), allow_inflate(c.allow_inflate), useCanopyModel(c.useCanopyModel),
 	nNodes(c.nNodes), nElems(c.nElems), maxElementID(c.maxElementID), useSoilLayers(c.useSoilLayers), isAlpine3D(c.isAlpine3D)
 {
 	if (c.Seaice != nullptr) {
@@ -4542,6 +4542,7 @@ Slope::Slope(const mio::Config& cfg)
          north(false), south(false),
          snow_erosion("NONE"), mainStationDriftIndex(false),
          luvDriftIndex(false),
+         wind_trans24_vec(),
          sector_width(0)
 {
 	cfg.getValue("NUMBER_SLOPES", "SnowpackAdvanced", nSlopes);
