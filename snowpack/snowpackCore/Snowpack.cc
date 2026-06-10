@@ -1485,7 +1485,7 @@ void Snowpack::setHydrometeorMicrostructure(const CurrentMeteo& Mdata, const boo
 			case new_snow_sp_parameterizations::SP_KRUYT:
 			{
 				// Bert Kruyt's heuristic parameterization, loosely based on (Vionnet et al. 2012 and Zwart 2007):
-				elem.sp = 0.375 / (1.0 + exp(-0.9*(Mdata.vw-5)) ) + 0.5 ;
+				elem.sp = 0.375 / (1.0 + exp(-0.9*(Mdata.vw-5.)) ) + 0.5 ;
 				elem.sp = std::max(elem.sp, 0.5 );
 				break;
 			}
