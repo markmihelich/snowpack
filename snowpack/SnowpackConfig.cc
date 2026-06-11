@@ -81,6 +81,7 @@ bool SnowpackConfig::initStaticData()
 	advancedConfig["MAX_NUMBER_MEAS_TEMPERATURES"] = "5";
 	advancedConfig["MEAS_INCOMING_LONGWAVE"] = "true";
 	advancedConfig["METAMORPHISM_MODEL"] = "DEFAULT";
+	advancedConfig["MELT_CRUST_RELAXATION_SP_THRESHOLD"] = "0."; //(0,1) Determines how fast melt crusts disappear through faceting. The higher, the faster crusts disappear. Set to 0 for original behaviour, i.e. the marker never disappears and faceting is slower.
 	advancedConfig["MIN_DEPTH_SUBSURF"] = "0.07";
 	advancedConfig["MINIMUM_L_ELEMENT"] = "0.0025";
 	advancedConfig["NEW_SNOW_GRAIN_SIZE"] = "0.3";

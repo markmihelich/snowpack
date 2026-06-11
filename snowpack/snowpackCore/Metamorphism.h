@@ -52,7 +52,6 @@ class Metamorphism {
 		static const double mm_tg_dpdz, ba_g_fudge, sa_g_fudge, max_grain_growth, bond_size_stop;
 		static const double max_grain_bond_ratio, wind_slab_enhance, wind_slab_vw, wind_slab_depth;
 		static const double melt_crust_relaxation;
-		static const double melt_crust_relaxation_sp_threshold;
 
 	private:
 		static double TGBondRate(const ElementData& Edata);
@@ -81,6 +80,7 @@ class Metamorphism {
 
 		const std::string metamorphism_model;
 		const double sn_dt, new_snow_grain_size;
+		const double melt_crust_relaxation_sp_threshold;
 };
 
 #endif //End of Metamorphism.h

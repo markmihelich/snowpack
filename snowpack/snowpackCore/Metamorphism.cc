@@ -120,8 +120,7 @@ const double Metamorphism::wind_slab_depth = 0.07;
 //@}
 
 /// Relaxation time (days) for melt crusts below freezing temperature before removing marker and sp threshold for removing marker 
-const double Metamorphism::melt_crust_relaxation = 3.0;
-const double Metamorphism::melt_crust_relaxation_sp_threshold = 0.75;
+const double Metamorphism::melt_crust_relaxation = 5.0;
 
 
 map<string, MetaModelFn> Metamorphism::mapMetamorphismModel;
@@ -244,6 +243,16 @@ static double get_sn_dt(const SnowpackConfig& cfg)
 	return M_TO_S(calculation_step_length);
 }
 
+static double get_melt_crust_relaxation_sp_threshold(const SnowpackConfig& cfg)
+{	double tmp_value;
+	cfg.getValue("MELT_CRUST_RELAXATION_SP_THRESHOLD", "SnowpackAdvanced", tmp_value);
+	if (tmp_value < 0. || tmp_value > 1.) {
+		throw InvalidArgumentException("MELT_CRUST_RELAXATION_SP_THRESHOLD must be between 0 and 1.", AT);
+	}
+	return tmp_value;
+}
+
+
 static double get_nsgs(const SnowpackConfig& cfg)
 {
 	const double nsgs = cfg.get("NEW_SNOW_GRAIN_SIZE", "SnowpackAdvanced");
@@ -251,7 +260,7 @@ static double get_nsgs(const SnowpackConfig& cfg)
 }
 
 Metamorphism::Metamorphism(const SnowpackConfig& cfg)
-              : metamorphism_model( get_model(cfg) ), sn_dt( get_sn_dt(cfg) ), new_snow_grain_size( get_nsgs(cfg) )
+              : metamorphism_model( get_model(cfg) ), sn_dt( get_sn_dt(cfg) ), new_snow_grain_size( get_nsgs(cfg) ), melt_crust_relaxation_sp_threshold( get_melt_crust_relaxation_sp_threshold(cfg) )
 {
 	const map<string, MetaModelFn>::const_iterator it1 = mapMetamorphismModel.find(metamorphism_model);
 	if (it1 == mapMetamorphismModel.end())
@@ -640,7 +649,7 @@ void Metamorphism::metamorphismDEFAULT(const CurrentMeteo& Mdata, SnowStation& X
 							spDot = spDot*(splim2);
 						}//marker 30 no longer exists?!
 					} else if ( marker == 22) { //mk = 2: reached a sp of 1
-						spDot = spDot * exp(splim3);
+						spDot = spDot * exp(splim3);  // crusted snow (marker 20) becomes less rounded with time, but at a slower rate (exp(-0.7) = 0.49 ), roughly half. (why does this need to be exponential? Why not just multiply by 0.5?)
 					}
 					if ( dPdZ > Metamorphism::mm_tg_dpdz ) { // HACK Why did we sum up both growth rates?
 						rbDot = rbDotMax;
@@ -734,7 +743,7 @@ void Metamorphism::metamorphismDEFAULT(const CurrentMeteo& Mdata, SnowStation& X
 
 		// Remove crusted melt forms marker after relaxation time passed and sphericity is below threshold
 		if ((EMS[e].mk%100 >= 20)  &&  
-			(EMS[e].sp < Metamorphism::melt_crust_relaxation_sp_threshold) && 
+			(EMS[e].sp < melt_crust_relaxation_sp_threshold) && 
 			(EMS[e].metamo > Metamorphism::melt_crust_relaxation)
 			) {
 			EMS[e].mk = (((int(EMS[e].mk / 100)) * 100) + (EMS[e].mk % 10)); // remove 'tens' digit of marker (MFcr or wet)
