@@ -649,7 +649,7 @@ void Metamorphism::metamorphismDEFAULT(const CurrentMeteo& Mdata, SnowStation& X
 							spDot = spDot*(splim2);
 						}//marker 30 no longer exists?!
 					} else if ( marker == 22) { //mk = 2: reached a sp of 1
-						spDot = spDot * exp(splim3);  // crusted snow (marker 20) becomes less rounded with time, but at a slower rate (exp(-0.7) = 0.49 ), roughly half. (why does this need to be exponential? Why not just multiply by 0.5?)
+						spDot = spDot * exp(splim3);  // crusted snow (marker 20) becomes less rounded with time, but at a slower rate (exp(-0.7) = 0.49 ), roughly half.
 					}
 					if ( dPdZ > Metamorphism::mm_tg_dpdz ) { // HACK Why did we sum up both growth rates?
 						rbDot = rbDotMax;
