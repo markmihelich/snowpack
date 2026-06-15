@@ -132,6 +132,7 @@ bool SnowpackConfig::initStaticData()
 
 	//temporary keys for Stability until we decide for a permanent solution
 	advancedConfig["MULTI_LAYER_SK38"] = "false";
+	advancedConfig["LEGACY_STABILITY_BUG"] = "false"; //Keep it until we have re-calibrated all parametrizations that might be impacted
 
 	// followings are for input
 	advancedConfig["RIME_INDEX"] = "false";
@@ -436,7 +437,7 @@ void SnowpackConfig::checkStandaloneKeys(const std::string& mode)
 				std::cerr << "[W] The precipitation should be re-accumulated over CALCULATION_STEP_LENGTH (currently, over " <<  psum_accumulate << "s)\n";
 		}
 	}
-	
+
 	const bool detect_grass = get("DETECT_GRASS", "SnowpackAdvanced");
 	if (detect_grass && !HS_driven) {
 		throw mio::IOException("[E] DETECT_GRASS is TRUE while ENFORCE_MEASURED_SNOW_HEIGHTS is FALSE. Cannot continue simulation, because snow height is used to detect grass.", AT);

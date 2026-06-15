@@ -73,6 +73,7 @@ class Meteo {
 		bool research_mode; ///< Either research mode or operational mode (this is some kind of "meta setting" that toggle some defaults values)
 		bool useCanopyModel; ///< Defines whether the canopy model is used. OUT_CANOPY must also be set to dump canopy parameters to file; see Constants_local.h
 		bool adjust_height_of_wind_value; ///< Adjust the wind speed measurement height above the surface as snow height increases
+		bool legacy_stability_bug; ///< If set to true, revert to the legacy buggy behavior (no iterations over ustar) that was introduced >10 years ago
 };
 
 #endif //END of Meteo.h

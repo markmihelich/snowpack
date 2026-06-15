@@ -44,7 +44,8 @@ Meteo::Meteo(const SnowpackConfig& cfg)
          stability(MO_HOLTSLAG),
          research_mode(cfg.get("RESEARCH", "SnowpackAdvanced")),
          useCanopyModel(cfg.get("CANOPY", "Snowpack")),
-         adjust_height_of_wind_value(cfg.get("ADJUST_HEIGHT_OF_WIND_VALUE", "SnowpackAdvanced"))
+         adjust_height_of_wind_value(cfg.get("ADJUST_HEIGHT_OF_WIND_VALUE", "SnowpackAdvanced")),
+		 legacy_stability_bug(cfg.get("LEGACY_STABILITY_BUG", "SnowpackAdvanced"))
 {
 	const std::string stability_model = cfg.get("ATMOSPHERIC_STABILITY", "Snowpack");
 	stability = getStability(stability_model);
@@ -297,7 +298,7 @@ void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const double
 			MOStability(stability, ta_v, t_surf_v, t_surf, zref, vw, z_ratio, ustar, psi_s, psi_m);
 		}
 		// Update ustar with new psi_m (in case of NEUTRAL, psi_m=0 so it recomputes the exact same value)
-		ustar = Constants::karman * vw / (z_ratio - psi_m);
+		if (!legacy_stability_bug) ustar = Constants::karman * vw / (z_ratio - psi_m);
 	} while ( (iter<max_iter) && (fabs(ustar_old - ustar) > eps1) );
 
 	if(iter==max_iter) {
@@ -308,6 +309,8 @@ void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const double
 		Mdata.psi_s = 0.;
 		return;
 	}
+
+	if (legacy_stability_bug) Mdata.ustar = Constants::karman * vw / z_ratio;	//so it get computed at least once!
 
 	// Save the values in the global Mdata data structure to use it later
 	Mdata.ustar = ustar;

@@ -481,6 +481,11 @@ https://snowpack.slf.ch
 			<option value="FALSE"/>
 			<help>This flag behaves differently depending on the chosen water transport scheme. For the BUCKET scheme: Assuming an impermeable surface such as on a road or on geo-textiles (e.g. for snow farming), a liquid water layer is allowed to form on this surface. For RICHARDSEQUATION: in case high infiltration fluxes cannot be fully absorbed by the matrix, form a ponding layer on the top of the domain. Default: FALSE</help>
 		</parameter>
+		<parameter key="LEGACY_STABILITY_BUG" type="alternative">
+			<option value="TRUE"/>
+			<option value="FALSE"/>
+			<help>There has been a bug in the atmospheric stability correction computation for the last (at least) 10 years. It has now been fixed, but since it might require recalibrating some other parametrizations in Snowpack, this flag has been introduced in order to be able to quickly revert to the old, buggy behavior. Default: FALSE (and you should really keep it so!)</help>
+		</parameter>
 	</frame>
 
 	<frame caption="Elements Handling" section="SnowpackAdvanced" collapsed="true">
