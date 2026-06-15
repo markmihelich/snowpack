@@ -44,7 +44,8 @@ Meteo::Meteo(const SnowpackConfig& cfg)
          stability(MO_HOLTSLAG),
          research_mode(cfg.get("RESEARCH", "SnowpackAdvanced")),
          useCanopyModel(cfg.get("CANOPY", "Snowpack")),
-         adjust_height_of_wind_value(cfg.get("ADJUST_HEIGHT_OF_WIND_VALUE", "SnowpackAdvanced"))
+         adjust_height_of_wind_value(cfg.get("ADJUST_HEIGHT_OF_WIND_VALUE", "SnowpackAdvanced")),
+		 legacy_stability_bug(cfg.get("LEGACY_STABILITY_BUG", "SnowpackAdvanced"))
 {
 	const std::string stability_model = cfg.get("ATMOSPHERIC_STABILITY", "Snowpack");
 	stability = getStability(stability_model);
@@ -111,10 +112,9 @@ Meteo::ATM_STABILITY Meteo::getStability() const
  * @param ustar Friction velocity.
  * @param psi_s Stability correction for scalars.
  */
-void Meteo::RichardsonStability(const double& ta_v, const double& t_surf_v, const double& zref, const double& vw, const double& z_ratio, double &ustar, double &psi_s)
+void Meteo::RichardsonStability(const double& ta_v, const double& t_surf_v, const double& zref, const double& vw, double &psi_s, double &psi_m)
 {
 	const double Ri = Constants::g / t_surf_v * (ta_v - t_surf_v) * zref / Optim::pow2(vw);
-	double psi_m;
 
 	if (Ri < 0.) { // unstable
 		const double stab_ratio = Ri;
@@ -129,8 +129,6 @@ void Meteo::RichardsonStability(const double& ta_v, const double& t_surf_v, cons
 		const double stab_ratio = Ri / (1. - 5. * 0.1999);
 		psi_m = psi_s = -5. * stab_ratio;
 	}
-
-	ustar = Constants::karman * vw / (z_ratio - psi_m);
 }
 
 double Meteo::parametrizeSnowZ0(const SnowStation& Xdata, CurrentMeteo& Mdata) const
@@ -159,16 +157,17 @@ double Meteo::parametrizeSnowZ0(const SnowStation& Xdata, CurrentMeteo& Mdata) c
  * @param psi_s Stability correction for scalars.
  * @param psi_m Stability correction for momentum.
  */
-void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, const double& t_surf_v, const double& t_surf, const double& zref, const double& vw, const double& z_ratio, double &ustar, double &psi_s, double &psi_m)
+void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, const double& t_surf_v, const double& t_surf, const double& zref, const double& vw, const double& z_ratio, const double &ustar, double &psi_s, double &psi_m)
 {
 	if (use_stability == NEUTRAL) { //prevent recomputing ustar, for consistency
 		psi_m = psi_s = 0.;
 		return;
 	}
 
-	ustar = Constants::karman * vw / (z_ratio - psi_m);
 	const double Tstar = Constants::karman * (t_surf_v - ta_v) / (z_ratio - psi_s);
-	const double stab_ratio = -Constants::karman * zref * Tstar * Constants::g / (t_surf * Optim::pow2(ustar));
+	double stab_ratio;
+	stab_ratio = -Constants::karman * zref * Tstar * Constants::g / (t_surf * Optim::pow2(ustar));
+	stab_ratio = std::min(stab_ratio, 1.0); // clamp to avoid numerical issues in stability functions for very stable conditions
 
 	if (stab_ratio > 0.) { // stable
 		switch(use_stability) {
@@ -289,15 +288,17 @@ void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const double
 		iter++;
 		ustar_old = ustar;
 
-		// Stability corrections: compute ustar, psi_s & potentially psi_m
+		// Stability corrections: compute psi_s and psi_m
 		if (stability==RICHARDSON) {
-			RichardsonStability(ta_v, t_surf_v, zref, vw, z_ratio, ustar, psi_s); //compute ustar & psi_s
+			RichardsonStability(ta_v, t_surf_v, zref, vw, psi_s, psi_m); //compute ustar & psi_s
 		} else if (!research_mode && (Mdata.tss > 273.) && (Mdata.ta > 277.)) {
 			//force MO_MICHLMAYR for operational mode when temperatures are high enough
 			MOStability(Meteo::MO_MICHLMAYR, ta_v, t_surf_v, t_surf, zref, vw, z_ratio, ustar, psi_s, psi_m);
 		} else {
 			MOStability(stability, ta_v, t_surf_v, t_surf, zref, vw, z_ratio, ustar, psi_s, psi_m);
 		}
+		// Update ustar with new psi_m (in case of NEUTRAL, psi_m=0 so it recomputes the exact same value)
+		if (!legacy_stability_bug) ustar = Constants::karman * vw / (z_ratio - psi_m);
 	} while ( (iter<max_iter) && (fabs(ustar_old - ustar) > eps1) );
 
 	if(iter==max_iter) {
@@ -309,8 +310,10 @@ void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const double
 		return;
 	}
 
+	if (legacy_stability_bug) Mdata.ustar = Constants::karman * vw / z_ratio;	//so it get computed at least once!
+
 	// Save the values in the global Mdata data structure to use it later
-	Mdata.ustar = Constants::karman * vw / (z_ratio - psi_m);
+	Mdata.ustar = ustar;
 	Mdata.psi_s = psi_s;
 }
 
@@ -364,7 +367,7 @@ void Meteo::compMeteo(CurrentMeteo &Mdata, SnowStation &Xdata, const bool runCan
  * Same as compMeteo(CurrentMeteo &Mdata, SnowStation &Xdata, const bool runCanopyModel, const bool i_adjust_height_of_wind_value)
  * but adjust_height_of_wind_value is taken from the SnowpackConfig object that has been given to the constructor, so it is
  * initiallized from the configuration file and configuration defaults.
- * 
+ *
  * @param Mdata meteorological forcing
  * @param Xdata snow profile data
  * @param runCanopyModel should the canopy module also be called?

@@ -60,13 +60,12 @@ class Meteo {
 		void MicroMet(const SnowStation& Xdata, CurrentMeteo& Mdata, const double& roughness_length, const bool& adjust_VW_height=true) const;
 		static double getParameterAverage(mio::IOManager& io, const mio::MeteoData::Parameters& param,
 		                                  const mio::Date& current_date, const int& time_span, const int& increment);
-		static void RichardsonStability(const double& ta_v, const double& t_surf_v, const double& zref,
-		                                const double& vw, const double& z_ratio, double &ustar, double &psi_s);
+		static void RichardsonStability(const double& ta_v, const double& t_surf_v, const double& zref, const double& vw, double &psi_s, double &psi_m);
 		static void MOStability(const ATM_STABILITY& use_stability, const double& ta_v, const double& t_surf_v, const double& t_surf,
-		                                       const double& zref, const double& vw, const double& z_ratio, double &ustar, double &psi_s, double &psi_m);
-		
+		                                       const double& zref, const double& vw, const double& z_ratio, const double &ustar, double &psi_s, double &psi_m);
+
 		double parametrizeSnowZ0(const SnowStation& Xdata, CurrentMeteo& Mdata) const;
-		
+
 		Canopy canopy;
 		const double roughness_length_dflt; ///< Initial estimate of the snow roughness length for the site; will be adjusted iteratively, default value and operational mode: 0.002 m
 		double height_of_wind_value; ///< Define the heights of the meteo measurements above ground (m). Required for surface energy exchange computation and for drifting and blowing snow.
@@ -74,6 +73,7 @@ class Meteo {
 		bool research_mode; ///< Either research mode or operational mode (this is some kind of "meta setting" that toggle some defaults values)
 		bool useCanopyModel; ///< Defines whether the canopy model is used. OUT_CANOPY must also be set to dump canopy parameters to file; see Constants_local.h
 		bool adjust_height_of_wind_value; ///< Adjust the wind speed measurement height above the surface as snow height increases
+		bool legacy_stability_bug; ///< If set to true, revert to the legacy buggy behavior (no iterations over ustar) that was introduced >10 years ago
 };
 
 #endif //END of Meteo.h
