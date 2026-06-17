@@ -397,6 +397,24 @@ https://snowpack.slf.ch
 		<parameter key="WIND_SLAB_DENSITY" type="number" format="decimal" precision="2">
 			<help>Predefined snow density (kg m-3) used to convert mass flux to drift index deposition depth (cm/24h) (default: 77 kg/m³)</help>
 		</parameter>
+		<parameter key="NEW_SNOW_DD_PARAMETERIZATION" type="alternative" longlabel="true" default="DD_STEP_WIND">
+			<option value="DD_CONSTANT"/>
+			<option value="DD_STEP_WIND"/>
+			<option value="DD_ZWART"/>
+			<option value="DD_JORDY"/>
+			<option value="DD_CROCUS"/>
+			<option value="DD_KRUYT"/>
+			<help>Choice of parameterizations for new snow dendricity (default: DD_STEP_WIND)</help>
+		</parameter>
+		<parameter key="NEW_SNOW_SP_PARAMETERIZATION" type="alternative" longlabel="true" default="SP_STEP_WIND">
+			<option value="SP_CONSTANT"/>
+			<option value="SP_STEP_WIND"/>
+			<option value="SP_ZWART"/>
+			<option value="SP_JORDY"/>
+			<option value="SP_CROCUS"/>
+			<option value="SP_KRUYT"/>
+			<help>Choice of parameterizations for new snow sphericity (default: SP_STEP_WIND)</help>
+		</parameter>
 		<parameter key="SNOW_ALBEDO" type="alternative" longlabel="true">
 			<option value="PARAMETERIZED">
 				<parameter key="ALBEDO_PARAMETERIZATION" type="alternative">

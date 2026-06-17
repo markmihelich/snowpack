@@ -80,6 +80,36 @@ void Snowpack::EL_RGT_ASSEM(double F[], const int Ie[], const double Fe[]) {
 	F[Ie[1]] += Fe[1];
 }
 
+/// @brief Read new_snow_dd_parameterization from config
+Snowpack::new_snow_dd_parameterizations Snowpack::get_new_snow_dd_parameterization(const SnowpackConfig& cfg)
+{
+	std::string tmp_string;
+	cfg.getValue("NEW_SNOW_DD_PARAMETERIZATION", "SnowpackAdvanced", tmp_string);
+	if (tmp_string == "DD_CONSTANT") return new_snow_dd_parameterizations::DD_CONSTANT;
+	if (tmp_string == "DD_STEP_WIND") return new_snow_dd_parameterizations::DD_STEP_WIND;
+	if (tmp_string == "DD_ZWART") return new_snow_dd_parameterizations::DD_ZWART;
+	if (tmp_string == "DD_JORDY") return new_snow_dd_parameterizations::DD_JORDY;
+	if (tmp_string == "DD_CROCUS") return new_snow_dd_parameterizations::DD_CROCUS;
+	if (tmp_string == "DD_KRUYT") return new_snow_dd_parameterizations::DD_KRUYT;
+	throw mio::UnknownValueException("Unknown new snow dd parameterization: " + tmp_string, AT);
+	return new_snow_dd_parameterizations::UNKNOWN;
+}
+
+/// @brief Read new_snow_sp_parameterization from config
+Snowpack::new_snow_sp_parameterizations Snowpack::get_new_snow_sp_parameterization(const SnowpackConfig& cfg)
+{
+	std::string tmp_string;
+	cfg.getValue("NEW_SNOW_SP_PARAMETERIZATION", "SnowpackAdvanced", tmp_string);
+	if (tmp_string == "SP_CONSTANT") return new_snow_sp_parameterizations::SP_CONSTANT;
+	if (tmp_string == "SP_STEP_WIND") return new_snow_sp_parameterizations::SP_STEP_WIND;
+	if (tmp_string == "SP_ZWART") return new_snow_sp_parameterizations::SP_ZWART;
+	if (tmp_string == "SP_JORDY") return new_snow_sp_parameterizations::SP_JORDY;
+	if (tmp_string == "SP_CROCUS") return new_snow_sp_parameterizations::SP_CROCUS;
+	if (tmp_string == "SP_KRUYT") return new_snow_sp_parameterizations::SP_KRUYT;
+	throw mio::UnknownValueException("Unknown new snow sp parameterization: " + tmp_string, AT);
+	return new_snow_sp_parameterizations::UNKNOWN;
+}
+
 /************************************************************
  * non-static section                                       *
  ************************************************************/
@@ -96,10 +126,10 @@ Snowpack::Snowpack(const SnowpackConfig& i_cfg)
             minimum_l_element(0.), comb_thresh_l(IOUtils::nodata), t_surf(0.),
             allow_adaptive_timestepping(false), research_mode(false), useCanopyModel(false), enforce_measured_snow_heights(false), detect_grass(false),
             soil_flux(false), useSoilLayers(false), coupled_phase_changes(false), combine_elements(false), reduce_n_elements(false), force_add_snowfall(false),
-            change_bc(false), meas_tss(false), vw_dendricity(false),
-            enhanced_wind_slab(false), snow_erosion("NONE"), snow_redistribution("NONE"), alpine3d(false), ageAlbedo(true), adjust_height_of_meteo_values(true),
+            change_bc(false), meas_tss(false), enhanced_wind_slab(false), snow_erosion("NONE"), snow_redistribution("NONE"), alpine3d(false), ageAlbedo(true), adjust_height_of_meteo_values(true),
             adjust_height_of_wind_value(false), advective_heat(false), heat_begin(0.), heat_end(0.),
-            temp_index_degree_day(0.), temp_index_swr_factor(0.), allow_freezing_rain(false), forestfloor_alb(false), rime_index(false), newsnow_lwc(false), read_dsm(false), soil_evaporation(), soil_thermal_conductivity()
+            temp_index_degree_day(0.), temp_index_swr_factor(0.), allow_freezing_rain(false), forestfloor_alb(false), rime_index(false), newsnow_lwc(false), read_dsm(false), soil_evaporation(), soil_thermal_conductivity(),
+            new_snow_dd_parameterization(get_new_snow_dd_parameterization(i_cfg)), new_snow_sp_parameterization(get_new_snow_sp_parameterization(i_cfg))
 {
 	cfg.getValue("ALPINE3D", "SnowpackAdvanced", alpine3d);
 	cfg.getValue("VARIANT", "SnowpackAdvanced", variant);
@@ -239,7 +269,6 @@ Snowpack::Snowpack(const SnowpackConfig& i_cfg)
 
 	/* Initial new snow parameters, see computeSnowFall()
 	* - that rg and rb are equal to 0.5*gsz and 0.5*bsz, respectively. Both given in millimetres
-	* - If VW_DENDRICITY is set, new snow dendricity is f(vw)
 	* - BOND_FACTOR_RH new snow bonds get stronger for average winds >= SnLaws::event_wind_lowlim and
 	*   mean relative humidity >= rh_lowlim */
 	if (variant == "ANTARCTICA" || variant == "POLAR") {
@@ -247,7 +276,6 @@ Snowpack::Snowpack(const SnowpackConfig& i_cfg)
 		new_snow_sp = 0.75;
 		new_snow_dd_wind = 0.15;
 		new_snow_sp_wind = 1.0;
-		vw_dendricity = false;
 		rh_lowlim = 0.7;
 		bond_factor_rh = 3.0;
 		ageAlbedo = false;
@@ -256,7 +284,6 @@ Snowpack::Snowpack(const SnowpackConfig& i_cfg)
 		new_snow_sp = 0.5;
 		new_snow_dd_wind = 0.5;
 		new_snow_sp_wind = 0.75;
-		vw_dendricity = true;
 		rh_lowlim = 1.0;
 		bond_factor_rh = 1.0;
 	}
@@ -1387,37 +1414,87 @@ void Snowpack::setHydrometeorMicrostructure(const CurrentMeteo& Mdata, const boo
 		elem.mk = Snowpack::new_snow_marker;
 		
 		/**** Set Dendricity (dd) and Sphericity (sp) for new snow: ****/
-		elem.dd = new_snow_dd;
-		elem.sp = new_snow_sp;
-		// Adapt dd and sp for blowing snow
-		if ( (variant == "ANTARCTICA" || variant == "POLAR")
-			|| (hn_density_parameterization == "BELLAIRE")
-			|| (hn_density_parameterization == "LEHNING_NEW") 
-			) { if (Mdata.vw > 5.) {
+		//Set new snow dendricity
+		switch ( new_snow_dd_parameterization ) {
+			case new_snow_dd_parameterizations::DD_CONSTANT:
+			{
+				elem.dd = new_snow_dd;
+				break;
+			}
+			case new_snow_dd_parameterizations::DD_STEP_WIND:
+			{
+				elem.dd = new_snow_dd;
+				if (Mdata.vw > 5.) {
 					elem.dd = new_snow_dd_wind;
+				}
+				break;
+			}
+			case new_snow_dd_parameterizations::DD_ZWART:
+			{
+				const double vw = std::max(0.05, Mdata.vw);
+				elem.dd = (1. - pow(vw/10., 1.57));
+				elem.dd = std::max(0.2, elem.dd);
+				break;
+			}
+			case new_snow_dd_parameterizations::DD_JORDY:
+			{
+				elem.dd = new_snow_dd;
+				if (Mdata.vw > 2.9) elem.dd = std::max(0.5, std::min(1.0, Optim::pow2(1.87 - 0.04*Mdata.vw)) );
+				break;
+			}
+			case new_snow_dd_parameterizations::DD_CROCUS:
+			{
+				elem.dd = std::min( std::max(1.29 - 0.17*Mdata.vw, 0.20), 1. );
+				break;
+			}
+			case new_snow_dd_parameterizations::DD_KRUYT:
+			{
+				// Bert Kruyt's heuristic parameterization, loosely based on (Vionnet et al. 2012 and Zwart 2007):
+				elem.dd = 1.05 - 0.85 / (1.0 + std::exp(-0.5 * (Mdata.vw - 5.5)));
+				elem.dd = std::min(elem.dd, 1.0);
+				break;
+			}
+			case new_snow_dd_parameterizations::UNKNOWN:
+			{
+				throw mio::UnknownValueException("Unknown new snow sp parameterization!", AT);
+			}
+		}
+
+		//Set new snow sphericity
+		switch ( new_snow_sp_parameterization ) {
+			case new_snow_sp_parameterizations::SP_CONSTANT:
+			case new_snow_sp_parameterizations::SP_ZWART:
+			case new_snow_sp_parameterizations::SP_JORDY:
+			{
+				elem.sp = new_snow_sp;
+				break;
+			}
+			case new_snow_sp_parameterizations::SP_STEP_WIND:
+			{
+				elem.sp = new_snow_sp;
+				if (Mdata.vw > 5.) {
 					elem.sp = new_snow_sp_wind;
 				}
-		} else if ( 	vw_dendricity 
-					&& 	((hn_density_parameterization == "BELLAIRE") || (hn_density_parameterization == "ZWART")) // 2x Bellaire, Remove?
-				) {
-			const double vw = std::max(0.05, Mdata.vw);
-			elem.dd = (1. - pow(vw/10., 1.57));
-			elem.dd = std::max(0.2, elem.dd);
-		} else if ((Mdata.vw > 2.9) && (hn_density_parameterization == "JORDY")){
-			elem.dd = std::max(0.5, std::min(1.0, Optim::pow2(1.87 - 0.04*Mdata.vw)) );
-			elem.sp = new_snow_sp;
-		} else if (vw_dendricity){
-			// Bert Kruyt's heuristic parameterization, loosely based on (Vionnet et al. 2012 and Zwart 2007):
-			elem.dd = 1.05 - 0.85 / (1.0 + std::exp(-0.5 * (Mdata.vw - 5.5)));
-			elem.dd = std::min(elem.dd, 1.0);
-			elem.sp = 0.375 / (1.0 + exp(-0.9*(Mdata.vw-5)) ) + 0.5 ;
-			elem.sp = std::max(elem.sp, 0.5  );
-			
-			// // Crocus wind-dependent sp an dd parameterization (Vionnet et al. 2012): 
-			// elem.dd = std::min( std::max(1.29 - 0.17*Mdata.vw, 0.20), 1  )
-			// elem.sp = std::min( std::max(0.08*Mdata.VW + 0.38, 0.5), 0.9) .
+				break;
+			}
+			case new_snow_sp_parameterizations::SP_CROCUS:
+			{
+				elem.sp = std::min( std::max(0.08*Mdata.vw + 0.38, 0.5), 0.9 );
+				break;
+			}
+			case new_snow_sp_parameterizations::SP_KRUYT:
+			{
+				// Bert Kruyt's heuristic parameterization, loosely based on (Vionnet et al. 2012 and Zwart 2007):
+				elem.sp = 0.375 / (1.0 + exp(-0.9*(Mdata.vw-5.)) ) + 0.5 ;
+				elem.sp = std::max(elem.sp, 0.5 );
+				break;
+			}
+			case new_snow_sp_parameterizations::UNKNOWN:
+			{
+				throw mio::UnknownValueException("Unknown new snow sp parameterization!", AT);
+			}
 		}
-	
+
 		/**** Now set grain size (rg) and bond size (rb) ****/
 		if (Snowpack::hydrometeor) { // empirical // (hardcoded (False) ln.53)
 			static const double alpha=1.4, beta=-0.08, gamma=-0.15;

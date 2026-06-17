@@ -65,6 +65,8 @@ bool SnowpackConfig::initStaticData()
 	advancedConfig["HN_DENSITY_PARAMETERIZATION"] = "LEHNING_NEW";
 	advancedConfig["DENSITY_REDEPOSIT"] = "EVENT"; // The density to use in snowpack::redepositSnow. EVENT, PARAMETERIZED, or a value from hn_density_parameterization.
 	advancedConfig["WIND_SLAB_DENSITY"] = "77.";  // Predefined snow density (kg m-3) used to convert mass flux to drift index deposition depth (cm/24h)
+	advancedConfig["NEW_SNOW_DD_PARAMETERIZATION"] = "DD_STEP_WIND";
+	advancedConfig["NEW_SNOW_SP_PARAMETERIZATION"] = "SP_STEP_WIND";
 	advancedConfig["HOAR_DENSITY_BURIED"] = "125.";
 	advancedConfig["HOAR_DENSITY_SURF"] = "100.";
 	advancedConfig["HOAR_MIN_SIZE_BURIED"] = "2.";
@@ -227,6 +229,10 @@ void SnowpackConfig::setDefaults()
 	string lb_cond_waterflux; getValue("LB_COND_WATERFLUX", "SnowpackAdvanced", lb_cond_waterflux, IOUtils::nothrow);
 	string s_minimum_l_element; getValue("MINIMUM_L_ELEMENT", "SnowpackAdvanced", s_minimum_l_element, IOUtils::nothrow);
 	string s_height_new_elem; getValue("HEIGHT_NEW_ELEM", "SnowpackAdvanced", s_height_new_elem, IOUtils::nothrow);
+	string dd_model; getValue("NEW_SNOW_DD_PARAMETERIZATION", "SnowpackAdvanced", dd_model, IOUtils::nothrow);
+
+	// If the new snow dendricity parameterization is not set, take the DD_ZWART for ZWART hn_density_parameterization, to remain consistent with legacy SNOWPACK versions
+	if (dd_model.empty() && hn_density_parameterization == "ZWART") addKey("NEW_SNOW_DD_PARAMETERIZATION", "SnowpackAdvanced", "DD_ZWART");
 
 	if (s_minimum_l_element.empty()) addKey("MINIMUM_L_ELEMENT", "SnowpackAdvanced", advancedConfig["MINIMUM_L_ELEMENT"]);
 	double minimum_l_element = get("MINIMUM_L_ELEMENT", "SnowpackAdvanced");
@@ -288,6 +294,7 @@ void SnowpackConfig::setDefaults()
 
 	} else if (variant == "CALIBRATION") {
 		if (hn_density_parameterization.empty()) addKey("HN_DENSITY_PARAMETERIZATION", "SnowpackAdvanced", "ZWART");
+		if (dd_model.empty()) addKey("NEW_SNOW_DD_PARAMETERIZATION", "SnowpackAdvanced", "DD_ZWART");
 		if (viscosity_model.empty()) addKey("VISCOSITY_MODEL", "SnowpackAdvanced", "CALIBRATION");
 
 		string fixed_positions; getValue("FIXED_POSITIONS", "SnowpackAdvanced", fixed_positions, IOUtils::nothrow);
