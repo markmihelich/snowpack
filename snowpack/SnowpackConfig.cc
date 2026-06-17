@@ -92,7 +92,7 @@ bool SnowpackConfig::initStaticData()
 	advancedConfig["RESEARCH"] = "true";
 	advancedConfig["SNOW_ALBEDO"] = "PARAMETERIZED";
 	advancedConfig["SNOW_EROSION"] = "NONE";
-	advancedConfig["SNOW_REDISTRIBUTION"] = "false";
+	advancedConfig["SNOW_REDISTRIBUTION"] = "NONE";
 	advancedConfig["SALTATION_MODEL"] = "SORENSEN";
 	advancedConfig["STRENGTH_MODEL"] = "DEFAULT";
 	advancedConfig["SW_ABSORPTION_SCHEME"] = "MULTI_BAND";
