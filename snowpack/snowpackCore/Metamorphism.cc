@@ -62,6 +62,7 @@ using namespace mio;
  *                            - 9 Pure water on top of snowpack, soil, or road
  *                            - mk < 10, mk=mk+10 : first complete wetting
  *                            - mk < 20, mk=mk+10 : first melt-freeze cycle completed
+ *							  - mk >= 30: melt forms marker: MFCr that has started to decrease in sphericity again, but not yet below the melt_crust_relaxation_sp_threshold where the marker is removed. A transitional marker.
  *                            - mk / 100 >= 1     : tagged snow layer
  *                            - mk / 1000 >= 9    : marked reference level to reference height of wind and meteo values, as well as measured snow height
  *
@@ -645,11 +646,11 @@ void Metamorphism::metamorphismDEFAULT(const CurrentMeteo& Mdata, SnowStation& X
 					if ( fabs(EMS[e].gradT) < 5.0 ) {
 						if ( (marker == 1 || marker == 3) && EMS[e].rg > 0.3 ) {
 							spDot = spDot * exp(splim1);
-						} else if ( (marker == 21 || marker == 23) && EMS[e].sp < 0.5 ) { //marker==1: sp=0; marker==3: SH
+						} else if ( (marker == 21 || marker == 23 || marker == 31 || marker == 33) && EMS[e].sp < 0.5 ) { //marker==1: sp=0; marker==3: SH
 							spDot = spDot*(splim2);
-						}//marker 30 no longer exists?!
-					} else if ( marker == 22) { //mk = 2: reached a sp of 1
-						spDot = spDot * exp(splim3);  // crusted snow (marker 20) becomes less rounded with time, but at a slower rate (exp(-0.7) = 0.49 ), roughly half.
+						}//marker 20 and 30 describe completely round MFCr, or MFCr that has started to slightly facet again, respectively.
+					} else if ( marker == 22 || marker == 32) { //mk = 2: reached a sp of 1
+						spDot = spDot * exp(splim3);  // crusted snow (marker 20 & 30) becomes less rounded with time, but at a slower rate (exp(-0.7) = 0.49 ).
 					}
 					if ( dPdZ > Metamorphism::mm_tg_dpdz ) { // HACK Why did we sum up both growth rates?
 						rbDot = rbDotMax;
@@ -740,11 +741,16 @@ void Metamorphism::metamorphismDEFAULT(const CurrentMeteo& Mdata, SnowStation& X
 		else if ((marker < 20) && (marker >= 10) && (EMS[e].Te < EMS[e].meltfreeze_tk - 0.3)) {
 			EMS[e].mk += 10;
 		}
+		
+		// Remove crusted melt forms marker (20) after relaxation time passed and sphericity has started decreasing
+		if ((EMS[e].mk%100 < 30) && (EMS[e].mk%100 >= 20) && (EMS[e].sp < 0.99) && (EMS[e].metamo > Metamorphism::melt_crust_relaxation)) {
+			EMS[e].mk += 10;
+		}
 
-		// Remove crusted melt forms marker after relaxation time passed and sphericity is below threshold
+		// Remove melt forms marker (30) after relaxation time passed and sphericity is below threshold
 		if ((EMS[e].mk%100 >= 20)  &&  
 			(EMS[e].sp < melt_crust_relaxation_sp_threshold) && 
-			(EMS[e].metamo > Metamorphism::melt_crust_relaxation)
+			(EMS[e].metamo > Metamorphism::melt_crust_relaxation) // allways the case for marker=30... so redundant condition?
 			) {
 			EMS[e].mk = (((int(EMS[e].mk / 100)) * 100) + (EMS[e].mk % 10)); // remove 'tens' digit of marker (MFcr or wet)
 			EMS[e].metamo = 0.;
