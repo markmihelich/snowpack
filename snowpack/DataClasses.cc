@@ -1851,7 +1851,7 @@ unsigned short int ElementData::snowType(const double& dendricity, const double&
 	}
 	// Now treat a couple of exceptions - note that the order is important
 	if (b < 0) b = a;
-	if ((marker >= 20) && (theta_w < 0.1 * res_wat_cont_loc)) { // MFcr Melt-Freeze
+	if ((marker >= 20 && marker <30) && (theta_w < 0.1 * res_wat_cont_loc)) { // MFcr Melt-Freeze
 		c = 2;
 	}
 	switch (marker) {
