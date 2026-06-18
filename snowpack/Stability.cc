@@ -41,7 +41,7 @@ const int Stability::sh_mod = 2; ///< Defines regression model for surface hoar 
 
 /**
  * @brief Defines classification scheme for snow profiles
- * - 0: Based on Skier Stability Index (SSI) thresholds (3 classes)
+ * - 0: Based on Structural Stability Index (SSI) thresholds (3 classes)
  * - 1: Based on re-analysis by Schweizer/Bellaire of SSI and SK38 (2006)
  * - 2: Nov 2007: re-analysis after recalibration of settling (see rev 250/251)
  * - 3: According to Schweizer and Wiesinger (5 classes)
@@ -109,7 +109,7 @@ void Stability::initStability(SnowStation& Xdata)
 /**
  * @brief Returns the structural stability index SSI
  * Adds one lemon to Sk for each structural instability found, presently hardness and grain size differences
- * above a given threshold
+ * above a given threshold. See https://doi.org/10.1016/j.coldregions.2006.05.007
  * @param Edata_lower Xdata->Edata[e]
  * @param Edata_upper Xdata->Edata[e+1]
  * @param Sk Skier stability index Sk (Xdata->Ndata[e+1].S_s)
@@ -128,7 +128,7 @@ double Stability::initStructuralStabilityIndex(const ElementData& Edata_lower, c
 	const double dgsz = 2.*fabs(Edata_lower.rg - Edata_upper.rg);
 	if ( dgsz > thresh_dgsz ) n_lemon++;
 
-	// Skier Stability Index (SSI), limit stability index to range {0.05, Stability::max_stability}
+	// Structural Stability Index (SSI), limit stability index to range {0.05, Stability::max_stability}
 	const double ssi = std::max( 0.05, std::min( Stability::max_stability, static_cast<double>(Stability::nmax_lemon - n_lemon) + Sk ) );
 
 	return ssi;
