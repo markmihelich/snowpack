@@ -288,7 +288,7 @@ void Stability::findWeakLayer(const double& Pk, std::vector<unsigned short>& n_l
 		Xdata.S_n = NDS[Xdata.SoilNode+1].S_n; Xdata.z_S_n = EMS[Xdata.SoilNode].L;
 	}
 
-	// Skier Stability Index
+	// Skier Stability Index (S_s) and Structural Stability Index (S_4)
 	//   Snow depth must be larger than Stability::ground_rough (m) and at least Stability::min_depth_ssi (m)
 	//   snow must be left after discarding Pk for a SSI value to be searched.
 	if ((Xdata.cH/cos_sl > Stability::ground_rough) && ((Xdata.cH/cos_sl - Pk) > Stability::min_depth_ssi)) {
