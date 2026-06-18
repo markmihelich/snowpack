@@ -120,7 +120,7 @@ const double Metamorphism::wind_slab_vw = 5.;
 const double Metamorphism::wind_slab_depth = 0.07;
 //@}
 
-/// Relaxation time (days) for melt crusts below freezing temperature before removing marker and sp threshold for removing marker 
+/// Relaxation time (days) for melt crusts below freezing temperature before removing marker and sp threshold for removing marker
 const double Metamorphism::melt_crust_relaxation = 5.0;
 
 
@@ -648,9 +648,9 @@ void Metamorphism::metamorphismDEFAULT(const CurrentMeteo& Mdata, SnowStation& X
 							spDot = spDot * exp(splim1);
 						} else if ( (marker == 21 || marker == 23 || marker == 31 || marker == 33) && EMS[e].sp < 0.5 ) { //marker==1: sp=0; marker==3: SH
 							spDot = spDot*(splim2);
-						}//marker 20 and 30 describe completely round MFCr, or MFCr that has started to slightly facet again, respectively.
+						}//marker 20 and 30 describe completely round MFCr, or MF that has started to slightly facet again, respectively.
 					} else if ( marker == 22 || marker == 32) { //mk = 2: reached a sp of 1
-						spDot = spDot * exp(splim3);  // crusted snow (marker 20 & 30) becomes less rounded with time, but at a slower rate (exp(-0.7) = 0.49 ).
+						spDot = spDot * exp(splim3);  // Developed MF (marker 20 & 30) becomes less rounded with time, but at a slower rate (exp(-0.7) = 0.49 ).
 					}
 					if ( dPdZ > Metamorphism::mm_tg_dpdz ) { // HACK Why did we sum up both growth rates?
 						rbDot = rbDotMax;
@@ -741,15 +741,15 @@ void Metamorphism::metamorphismDEFAULT(const CurrentMeteo& Mdata, SnowStation& X
 		else if ((marker < 20) && (marker >= 10) && (EMS[e].Te < EMS[e].meltfreeze_tk - 0.3)) {
 			EMS[e].mk += 10;
 		}
-		
+
 		// Remove crusted melt forms marker (20) after relaxation time passed and sphericity has started decreasing
 		if ((EMS[e].mk%100 < 30) && (EMS[e].mk%100 >= 20) && (EMS[e].sp < 0.99) && (EMS[e].metamo > Metamorphism::melt_crust_relaxation)) {
 			EMS[e].mk += 10;
 		}
 
 		// Remove melt forms marker (30) after relaxation time passed and sphericity is below threshold
-		if ((EMS[e].mk%100 >= 20)  &&  
-			(EMS[e].sp < melt_crust_relaxation_sp_threshold) && 
+		if ((EMS[e].mk%100 >= 20)  &&
+			(EMS[e].sp < melt_crust_relaxation_sp_threshold) &&
 			(EMS[e].metamo > Metamorphism::melt_crust_relaxation) // allways the case for marker=30... so redundant condition?
 			) {
 			EMS[e].mk = (((int(EMS[e].mk / 100)) * 100) + (EMS[e].mk % 10)); // remove 'tens' digit of marker (MFcr or wet)
