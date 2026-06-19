@@ -509,13 +509,12 @@ void Hazard::getHazardDataMainStation(ProcessDat& Hdata, ProcessInd& Hdata_ind,
  * @param drift24 vector of 48 previous driting snow values
  * @param newDrift value
  * @param Xdata
- * @param luvDriftIndex needs to be computed
  * @param north is slope aspect
  * @param south is slope aspect
  */
 void Hazard::getHazardDataSlope(ProcessDat& Hdata, ProcessInd& Hdata_ind,
 		                        std::vector<double>& drift24, const double& newDrift, const SnowStation& Xdata,
-		                        const bool luvDriftIndex, const bool north, const bool south)
+		                        const bool north, const bool south)
 {
 	getDriftIndex(Hdata, Hdata_ind, drift24, newDrift, Xdata.cos_sl);
 	if (north) {
