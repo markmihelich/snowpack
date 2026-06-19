@@ -664,7 +664,7 @@ inline void real_main (int argc, char *argv[])
 						// NOTE qr_Hdata was first saved at the end of the mainStation simulation, at which time the drift index could not be dumped!
 						hazard.getHazardDataSlope(qr_Hdata.at(i_hz), qr_Hdata_ind.at(i_hz),
 						                          vec_sn_Zdata[slope.sector].drift24, cumsum.drift[slope.sector], vecXdata[slope.sector],
-						                          slope.luvDriftIndex, slope.north, slope.south);
+						                          slope.north, slope.south);
 						// if(slope.luvDriftIndex) cumsum.drift = 0.;
 						// Note2: Drift index calculated at each step for each slope. If not windward, cumsum.drift[] is 0. That way the old values get 'flushed out' even if the slope is not windward at the moment.
 						// Note3: We save the drift value to the lee slope, since that where the wind slab is deposited. BK 2025-10-14
