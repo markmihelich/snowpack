@@ -62,7 +62,7 @@ using namespace mio;
  *                            - 9 Pure water on top of snowpack, soil, or road
  *                            - mk < 10, mk=mk+10 : first complete wetting
  *                            - mk < 20, mk=mk+10 : first melt-freeze cycle completed
- *                            - mk >= 30          : non-crusted melt forms marker: MFCr that has started to decrease in sphericity again, but not yet below the melt_crust_relaxation_sp_threshold where the marker is removed. A transitional marker to signal that the melt-forms lost the crust.
+ *                            - mk >= 30          : (only used when MELT_CRUST_RELAXATION_SP_THRESHOLD > 0.) non-crusted melt forms marker: MFCr that has started to decrease in sphericity again, but not yet below the melt_crust_relaxation_sp_threshold where the marker is removed. A transitional marker to signal that the melt-forms lost the crust.
  *                            - mk / 100 >= 1     : tagged snow layer
  *                            - mk / 1000 >= 9    : marked reference level to reference height of wind and meteo values, as well as measured snow height
  *
@@ -742,16 +742,13 @@ void Metamorphism::metamorphismDEFAULT(const CurrentMeteo& Mdata, SnowStation& X
 			EMS[e].mk += 10;
 		}
 
-		// Remove crusted melt forms marker (20) after relaxation time passed and sphericity has started decreasing
-		if ((EMS[e].mk%100 < 30) && (EMS[e].mk%100 >= 20) && (EMS[e].sp < 0.99) && (EMS[e].metamo > Metamorphism::melt_crust_relaxation)) {
+		// Only when configured using MELT_CRUST_RELAXATION_SP_THRESHOLD > 0.: remove crusted melt forms marker (20) after relaxation time passed and sphericity has started decreasing
+		if (melt_crust_relaxation_sp_threshold > 0. && (EMS[e].mk%100 < 30) && (EMS[e].mk%100 >= 20) && (EMS[e].sp < 0.99) && (EMS[e].metamo > Metamorphism::melt_crust_relaxation)) {
 			EMS[e].mk += 10;
 		}
 
-		// Remove melt forms marker (30) after relaxation time passed and sphericity is below threshold
-		if ((EMS[e].mk%100 >= 20)  &&
-			(EMS[e].sp < melt_crust_relaxation_sp_threshold) &&
-			(EMS[e].metamo > Metamorphism::melt_crust_relaxation) // allways the case for marker=30... so redundant condition?
-			) {
+		// Remove melt forms "non-crusted" marker (30) after sphericity is below threshold
+		if ((EMS[e].mk%100 >= 30) && (EMS[e].sp < melt_crust_relaxation_sp_threshold)) {
 			EMS[e].mk = (((int(EMS[e].mk / 100)) * 100) + (EMS[e].mk % 10)); // remove 'tens' digit of marker (MFcr or wet)
 			EMS[e].metamo = 0.;
 		}
