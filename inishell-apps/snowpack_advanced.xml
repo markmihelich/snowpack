@@ -205,6 +205,9 @@ https://snowpack.slf.ch
 			<option value="NIED"/>
 			<help>metamorphism_model</help>
 		</parameter>
+		<parameter key="MELT_CRUST_RELAXATION_SP_THRESHOLD" type="number" longlabel="true">
+			<help> sp threshold for removing melt-freeze crust marker. Value between 0 and 1. Background: MFCr layers receive a marker, which reduces facetting (spDot) rates significantly. This threshold determines at which sphericity (0-1) the marker is removed and faceting is resumed at the normal rate. (default: 0. , i.e. the marker never disappears and faceting is slower)</help>
+		</parameter>
 		<parameter key="NEW_SNOW_GRAIN_SIZE" type="number" format="decimal" precision="1" unit="mm" longlabel="true">
 			<help>Grain size of new snow crystals (default: 0.3 mm)</help>
 		</parameter>

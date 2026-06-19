@@ -62,6 +62,7 @@ using namespace mio;
  *                            - 9 Pure water on top of snowpack, soil, or road
  *                            - mk < 10, mk=mk+10 : first complete wetting
  *                            - mk < 20, mk=mk+10 : first melt-freeze cycle completed
+ *                            - mk >= 30          : (only used when MELT_CRUST_RELAXATION_SP_THRESHOLD > 0.) non-crusted melt forms marker: MFCr that has started to decrease in sphericity again, but not yet below the melt_crust_relaxation_sp_threshold where the marker is removed. A transitional marker to signal that the melt-forms lost the crust.
  *                            - mk / 100 >= 1     : tagged snow layer
  *                            - mk / 1000 >= 9    : marked reference level to reference height of wind and meteo values, as well as measured snow height
  *
@@ -118,6 +119,9 @@ const double Metamorphism::wind_slab_vw = 5.;
 /// Wind slab formation down to Metamorphism::wind_slab_depth (m)
 const double Metamorphism::wind_slab_depth = 0.07;
 //@}
+
+/// Relaxation time (days) for melt crusts below freezing temperature before removing marker and sp threshold for removing marker
+const double Metamorphism::melt_crust_relaxation = 5.0;
 
 
 map<string, MetaModelFn> Metamorphism::mapMetamorphismModel;
@@ -240,6 +244,16 @@ static double get_sn_dt(const SnowpackConfig& cfg)
 	return M_TO_S(calculation_step_length);
 }
 
+static double get_melt_crust_relaxation_sp_threshold(const SnowpackConfig& cfg)
+{	double tmp_value;
+	cfg.getValue("MELT_CRUST_RELAXATION_SP_THRESHOLD", "SnowpackAdvanced", tmp_value);
+	if (tmp_value < 0. || tmp_value > 1.) {
+		throw InvalidArgumentException("MELT_CRUST_RELAXATION_SP_THRESHOLD must be between 0 and 1.", AT);
+	}
+	return tmp_value;
+}
+
+
 static double get_nsgs(const SnowpackConfig& cfg)
 {
 	const double nsgs = cfg.get("NEW_SNOW_GRAIN_SIZE", "SnowpackAdvanced");
@@ -247,7 +261,7 @@ static double get_nsgs(const SnowpackConfig& cfg)
 }
 
 Metamorphism::Metamorphism(const SnowpackConfig& cfg)
-              : metamorphism_model( get_model(cfg) ), sn_dt( get_sn_dt(cfg) ), new_snow_grain_size( get_nsgs(cfg) )
+              : metamorphism_model( get_model(cfg) ), sn_dt( get_sn_dt(cfg) ), new_snow_grain_size( get_nsgs(cfg) ), melt_crust_relaxation_sp_threshold( get_melt_crust_relaxation_sp_threshold(cfg) )
 {
 	const map<string, MetaModelFn>::const_iterator it1 = mapMetamorphismModel.find(metamorphism_model);
 	if (it1 == mapMetamorphismModel.end())
@@ -632,11 +646,11 @@ void Metamorphism::metamorphismDEFAULT(const CurrentMeteo& Mdata, SnowStation& X
 					if ( fabs(EMS[e].gradT) < 5.0 ) {
 						if ( (marker == 1 || marker == 3) && EMS[e].rg > 0.3 ) {
 							spDot = spDot * exp(splim1);
-						} else if ( (marker == 21 || marker == 23) && EMS[e].sp < 0.5 ) {
+						} else if ( (marker == 21 || marker == 23 || marker == 31 || marker == 33) && EMS[e].sp < 0.5 ) { //marker==1: sp=0; marker==3: SH
 							spDot = spDot*(splim2);
-						}
-					} else if ( marker == 22 ) {
-						spDot = spDot * exp(splim3);
+						}//marker 20 and 30 describe completely round MFCr, or MF that has started to slightly facet again, respectively.
+					} else if ( marker == 22 || marker == 32) { //mk = 2: reached a sp of 1
+						spDot = spDot * exp(splim3);  // Developed MF (marker 20 & 30) becomes less rounded with time, but at a slower rate (exp(-0.7) = 0.49 ).
 					}
 					if ( dPdZ > Metamorphism::mm_tg_dpdz ) { // HACK Why did we sum up both growth rates?
 						rbDot = rbDotMax;
@@ -657,8 +671,18 @@ void Metamorphism::metamorphismDEFAULT(const CurrentMeteo& Mdata, SnowStation& X
 		// Time increment in days, specifically written to avoid confusion
 		const double dDay = S_TO_D(sn_dt);
 		// Update dendricity
-		EMS[e].dd += ddDot * dDay;
-		EMS[e].dd = std::max(0.0, std::min(1.0, EMS[e].dd));
+		if(EMS[e].dd > 0.) { // new snow (dd>0) decreases with time. Note that dd can only decrease!
+			EMS[e].dd += ddDot * dDay;
+			EMS[e].dd = std::max(0.0, std::min(1.0, EMS[e].dd));
+		} else {
+			if(EMS[e].theta[WATER] > SnowStation::thresh_moist_snow) {
+				// Reset metamo variable
+				EMS[e].metamo = 0.;
+			} else {
+				// Update metamo variable with duration the crust is below freezing
+				EMS[e].metamo += dDay;
+			}
+		}
 		// Update sphericity
 		EMS[e].sp += spDot * dDay;
 		if ( (marker == 1) && (EMS[e].rg >= 0.4) ) {
@@ -713,9 +737,20 @@ void Metamorphism::metamorphismDEFAULT(const CurrentMeteo& Mdata, SnowStation& X
 				EMS[e].mk += 10;
 			}
 		}
-		// Check for first complete melt-freeze cycle
+		// Check for first complete melt-freeze cycle, and move marker from 10+ to 20+ if cold enough.
 		else if ((marker < 20) && (marker >= 10) && (EMS[e].Te < EMS[e].meltfreeze_tk - 0.3)) {
 			EMS[e].mk += 10;
+		}
+
+		// Only when configured using MELT_CRUST_RELAXATION_SP_THRESHOLD > 0.: remove crusted melt forms marker (20) after relaxation time passed and sphericity has started decreasing
+		if (melt_crust_relaxation_sp_threshold > 0. && (EMS[e].mk%100 < 30) && (EMS[e].mk%100 >= 20) && (EMS[e].sp < 0.99) && (EMS[e].metamo > Metamorphism::melt_crust_relaxation)) {
+			EMS[e].mk += 10;
+		}
+
+		// Remove melt forms "non-crusted" marker (30) after sphericity is below threshold
+		if ((EMS[e].mk%100 >= 30) && (EMS[e].sp < melt_crust_relaxation_sp_threshold)) {
+			EMS[e].mk = (((int(EMS[e].mk / 100)) * 100) + (EMS[e].mk % 10)); // remove 'tens' digit of marker (MFcr or wet)
+			EMS[e].metamo = 0.;
 		}
 
 		EMS[e].snowType();
