@@ -156,8 +156,9 @@ double Meteo::parametrizeSnowZ0(const SnowStation& Xdata, CurrentMeteo& Mdata) c
  * @param ustar Friction velocity.
  * @param psi_s Stability correction for scalars.
  * @param psi_m Stability correction for momentum.
+ * @param stable Flag to signal that we solve for 1: stable conditions, or -1: unstable conditions (determined upon the first iteration)
  */
-void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, const double& t_surf_v, const double& t_surf, const double& zref, const double& vw, const double& z_ratio, const double &ustar, double &psi_s, double &psi_m)
+void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, const double& t_surf_v, const double& t_surf, const double& zref, const double& vw, const double& z_ratio, const double &ustar, double &psi_s, double &psi_m, int& stable)
 {
 	if (use_stability == NEUTRAL) { //prevent recomputing ustar, for consistency
 		psi_m = psi_s = 0.;
@@ -169,7 +170,9 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 	stab_ratio = -Constants::karman * zref * Tstar * Constants::g / (t_surf * Optim::pow2(ustar));
 	stab_ratio = std::min(stab_ratio, 1.0); // clamp to avoid numerical issues in stability functions for very stable conditions
 
-	if (stab_ratio > 0.) { // stable
+	if (stab_ratio > 0. || stable > 0) { // stable
+		stable = 1;
+		stab_ratio = std::max(0., stab_ratio);	// For the case we solve for stable, but while iterating, the stab_ratio < 0.
 		switch(use_stability) {
 			case MO_HOLTSLAG: {
 			// Holtslag and DeBruin (1988) prepared from Ed Andreas
@@ -232,6 +235,7 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 			throw InvalidArgumentException("Unsupported atmospheric stability parametrization", AT);
 		}
 	} else { //unstable
+		stable = -1;
 		// Paulson - the original
 		const double dummy1 = pow((1. - 15. * stab_ratio), 0.25);
 		psi_m = 2. * log(0.5 * (1. + dummy1)) + log(0.5 * (1. + Optim::pow2(dummy1)))
@@ -284,6 +288,7 @@ void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const double
 	const double z_ratio = log((zref - d_pump) / Mdata.z0);
 	double ustar_old, ustar = Constants::karman * vw / (z_ratio - psi_m); //at first, psi_m=0
 	unsigned int iter = 0;
+	int stable = 0; // Set flag to 0: not yet determined if we are in the stable or unstable regime
 	do {
 		iter++;
 		ustar_old = ustar;
@@ -293,9 +298,9 @@ void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const double
 			RichardsonStability(ta_v, t_surf_v, zref, vw, psi_s, psi_m); //compute ustar & psi_s
 		} else if (!research_mode && (Mdata.tss > 273.) && (Mdata.ta > 277.)) {
 			//force MO_MICHLMAYR for operational mode when temperatures are high enough
-			MOStability(Meteo::MO_MICHLMAYR, ta_v, t_surf_v, t_surf, zref, vw, z_ratio, ustar, psi_s, psi_m);
+			MOStability(Meteo::MO_MICHLMAYR, ta_v, t_surf_v, t_surf, zref, vw, z_ratio, ustar, psi_s, psi_m, stable);
 		} else {
-			MOStability(stability, ta_v, t_surf_v, t_surf, zref, vw, z_ratio, ustar, psi_s, psi_m);
+			MOStability(stability, ta_v, t_surf_v, t_surf, zref, vw, z_ratio, ustar, psi_s, psi_m, stable);
 		}
 		// Update ustar with new psi_m (in case of NEUTRAL, psi_m=0 so it recomputes the exact same value)
 		if (!legacy_stability_bug) ustar = Constants::karman * vw / (z_ratio - psi_m);
