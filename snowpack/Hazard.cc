@@ -52,7 +52,7 @@ Hazard::Hazard(const SnowpackConfig& cfg, const double duration)
         : research_mode(false), enforce_measured_snow_heights(false), force_rh_water(false),
         nHz(0), hazard_steps_between(0), sn_dt(IOUtils::nodata), 
         hoar_density_surf(IOUtils::nodata), hoar_min_size_surf(IOUtils::nodata),
-		wind_slab_density(77.)
+        wind_slab_density(77.)
 
 {
 	/**
@@ -90,7 +90,7 @@ Hazard::Hazard(const SnowpackConfig& cfg, const double duration)
 		nHz = 1; // Force output interval
 	} else {
 		if (duration<=0.) throw InvalidArgumentException("Hazard duration must be >0", AT);
-		nHz = static_cast<unsigned int>( floor( (duration / (static_cast<double>(hazard_steps_between) * sn_dt)) ) + 2 );
+		nHz = static_cast<size_t>( floor( (duration / (static_cast<double>(hazard_steps_between) * sn_dt)) ) + 2 );
 		if (nHz == 0) nHz = 1;
 	}
 }
@@ -136,7 +136,7 @@ void Hazard::initializeHazard(std::vector<double>& old_drift, double slope_angle
 	Hdata_ind.resize(nHz, ProcessInd());
 
 	Hdata[0].nHz = nHz;
-	Hdata[nHz-1].nHz = nHz;
+	if (nHz>0) Hdata[nHz-1].nHz = nHz;
 
 	Hdata[0].wind_trans = compDriftIndex(old_drift, Constants::undefined, Hazard::wind_slab_density, 6, slope_angle, noAction);
 	Hdata[0].wind_trans24 = compDriftIndex(old_drift, Constants::undefined, Hazard::wind_slab_density, 24, slope_angle, noAction);

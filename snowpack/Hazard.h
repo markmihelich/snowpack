@@ -47,7 +47,7 @@ struct ProcessDat {
 	{}
 
 	mio::Date date;        ///< Process date
-	unsigned int nHz;               ///< Number of hazard steps
+	size_t nHz;               ///< Number of hazard steps
 	std::string stat_abbrev;
 	unsigned char loc_for_snow;
 	unsigned char loc_for_wind;
@@ -181,7 +181,8 @@ class Hazard {
 		void compMeltFreezeCrust(const SnowStation& Xdata, ProcessDat& Hdata, ProcessInd& Hdata_ind);
 
 		bool research_mode, enforce_measured_snow_heights, force_rh_water;
-		unsigned int nHz, hazard_steps_between;
+		size_t nHz;
+		unsigned int hazard_steps_between;
 		double sn_dt;
 		double hoar_density_surf, hoar_min_size_surf;
 		double wind_slab_density;
