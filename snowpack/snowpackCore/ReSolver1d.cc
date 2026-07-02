@@ -1031,6 +1031,14 @@ void ReSolver1d::SolveRichardsEquation(SnowStation& Xdata, SurfaceFluxes& Sdata,
 				EMS[i].theta[WATERINDEX]+=tmp_missing_theta;
 				EMS[i].theta[ICE]-=tmp_missing_theta*(Constants::density_water/Constants::density_ice);
 				EMS[i].VG.SetVGParamsSnow(VGModelTypeSnow, K_PARAM, matrix, variant=="SEAICE");    // Update the van Genuchten parameters
+				// Scale theta_s
+				if(WATERINDEX==WATER_PREF) {
+					EMS[i].VG.theta_s*=EMS[i].PrefFlowArea;
+				} else {
+					if(enable_pref_flow) {
+						EMS[i].VG.theta_s*=(1.-EMS[i].PrefFlowArea);
+					}
+				}
 			}
 		}
 
