@@ -1728,6 +1728,37 @@ unsigned short int ElementData::getSnowType() const
 	return snowType(dd, sp, 2.*rg, static_cast<unsigned short int>(mk%100), theta[WATER], res_wat_cont);
 }
 
+/**
+ * @brief Determine the type of snow \n
+ * a = Majority/primary grain type F1 (code) \n
+ * b = Minority/secondary grain type F2 (code) \n
+ * c = Grain type F3 (code)
+ *
+ * F1 and F2 are coded according to the Swiss Snow Type Classification (SSTC). These codes relate to the 1990
+ * International Classification (IC1990, Colbeck et al., 1990) as:
+ *
+ * | Code SSTC | Code IC1990 | Grain type |
+ * |----------:|------------:|------------|
+ * | 1         | 1           | Precipitation particles |
+ * | 2         | 2           | Decomposing and fragmented precipitation particles |
+ * | 3         | 3           | Rounded grains |
+ * | 4         | 4           | Faceted crystals |
+ * | 5         | 5           | Depth hoar / cup crystals |
+ * | 6         | 7           | Surface hoar |
+ * | 7         | 6           | Melt forms |
+ * | 8         |             | Ice formations |
+ * | 9         | 4c          | Faceted rounded particles |
+ *
+ * F3 is coded as:
+ * | Code F3  | Grain type: |
+ * |---------:|-------------|
+ * | 0        | F1 F2       |
+ * | 1        | F1 (F2)     |
+ * | 2        | Crust       |
+ *
+ * Reference: Colbeck, S. C., Akitaya, E., Armstrong, R. L., Gubler, H., Lafeuille, J., Lied, K., McClung, D. M. Morris, E. M. (1990) The International Classification for Seasonal Snow on the Ground. International Commission on Snow and Ice (IAHS), World Data Center A for Glaciology, University of Colorado, Boulder, CO, USA.
+ * @return snow type code according to old-fashioned Swiss tradition
+ */
 unsigned short int ElementData::snowType(const double& dendricity, const double& sphericity,
                           const double& grain_size, const unsigned short int& marker, const double& theta_w, const double& res_wat_cont_loc)
 {
