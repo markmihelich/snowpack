@@ -293,10 +293,12 @@ void PhaseChange::compSubSurfaceFrze(ElementData& Edata, const unsigned int nSol
 			if (-dth_w >= Edata.theta_w_transfer) { // The water frozen comes from both PF transfer and matrix water
 				const double theta_i_transfer = (Constants::density_water / Constants::density_ice) * Edata.theta_w_transfer; // Volumetric content of ice formed, coming from the PF transfer
 				Edata.theta[ICE] -= theta_i_transfer; // Take away the PF ice from matrix ice
+				Edata.theta[AIR] += theta_i_transfer;
 				Edata.theta_i_reservoir += theta_i_transfer; // Add the PF ice to the ice reservoir
 			} else { // All water from PF transfer does not freeze
 				const double theta_i_transfer = (Constants::density_water / Constants::density_ice) * (-dth_w); // Volumetric content of ice formed, coming from the PF transfer
 				Edata.theta[ICE] -= theta_i_transfer; // Take away the PF ice from matrix ice
+				Edata.theta[AIR] += theta_i_transfer;
 				Edata.theta_i_reservoir += theta_i_transfer; // Add the PF ice to the ice reservoir
 			}
 
@@ -643,7 +645,8 @@ double PhaseChange::compPhaseChange(SnowStation& Xdata, const mio::Date& date_in
 					CIR_to_fill = false;
 					// Test now if the last cumulated ice reservoir is full
 					if ( (EMS[e_CIR].theta[ICE]+EMS[e_CIR].theta[WATER]+EMS[e_CIR].theta[WATER_PREF]+EMS[e_CIR].theta[SOIL]+EMS[e_CIR].theta_i_reservoir_cumul >= 0.763) && (EMS[e_CIR].theta_i_reservoir_cumul>0.) ) { // If the cumulated ice reservoir is full respectively to the void available in the matrix, leave a little bit of space
-						reservoir_residual_ice = EMS[e_CIR].theta[ICE]+EMS[e_CIR].theta[WATER]+EMS[e_CIR].theta[WATER_PREF]+EMS[e_CIR].theta[SOIL]+EMS[e_CIR].theta_i_reservoir_cumul - 0.99; // Residual ice that stays in the reservoir in order not to oversaturate the matrix
+						const double keep_free = (EMS[e_CIR].theta[WATER]+EMS[e_CIR].theta[WATER_PREF]) * (Constants::density_water/Constants::density_ice - 1.); // Pore space needed to accommodate the expansion of volume when WATER and WATER_PREF refreeze into ICE
+						reservoir_residual_ice = std::max(0., EMS[e_CIR].theta[ICE]+EMS[e_CIR].theta[WATER]+EMS[e_CIR].theta[WATER_PREF]+EMS[e_CIR].theta[SOIL]+EMS[e_CIR].theta_i_reservoir_cumul+keep_free - 0.999); // Residual ice that stays in the reservoir in order not to oversaturate the matrix
 						e_loc = e_CIR;
 						while (e_loc+1 < e) {
 							e_loc++;

@@ -1031,6 +1031,14 @@ void ReSolver1d::SolveRichardsEquation(SnowStation& Xdata, SurfaceFluxes& Sdata,
 				EMS[i].theta[WATERINDEX]+=tmp_missing_theta;
 				EMS[i].theta[ICE]-=tmp_missing_theta*(Constants::density_water/Constants::density_ice);
 				EMS[i].VG.SetVGParamsSnow(VGModelTypeSnow, K_PARAM, matrix, variant=="SEAICE");    // Update the van Genuchten parameters
+				// Scale theta_s
+				if(WATERINDEX==WATER_PREF) {
+					EMS[i].VG.theta_s*=EMS[i].PrefFlowArea;
+				} else {
+					if(enable_pref_flow) {
+						EMS[i].VG.theta_s*=(1.-EMS[i].PrefFlowArea);
+					}
+				}
 			}
 		}
 
@@ -2432,11 +2440,11 @@ void ReSolver1d::SolveRichardsEquation(SnowStation& Xdata, SurfaceFluxes& Sdata,
 					// Volumetric area:
 					//vol_area = exp(0.09904-3.557*(EMS[i].ogs));		// As presented at EGU 2016.
 					const double vol_area = 0.0584 * pow((0.5*EMS[i].ogs), -1.1090277);
-
-					const double area = std::max(0.01, std::min(0.90, vol_area));
+					EMS[i].PrefFlowArea = std::max(0.01, std::min(0.90, vol_area));
 
 					// Max is to ensure the pref flow area doesn't decrease below saturation of the pref flow path.
-					EMS[i].PrefFlowArea = std::min(0.999*(1.-(EMS[i].theta[WATER]/((1.-EMS[i].theta[ICE])*(Constants::density_ice/Constants::density_water)))), std::max(1.001*(EMS[i].theta[WATER_PREF]/((1.-EMS[i].theta[ICE])*(Constants::density_ice/Constants::density_water))), area));
+					const double tmpPoreSpace = (1. - EMS[i].theta[ICE]) * (Constants::density_ice / Constants::density_water);
+					EMS[i].PrefFlowArea = std::min(0.999*(1.-(EMS[i].theta[WATER]/tmpPoreSpace)), std::max(1.001*(EMS[i].theta[WATER_PREF]/tmpPoreSpace), EMS[i].PrefFlowArea));
 				} else {
 					EMS[i].PrefFlowArea = 0.;
 				}
@@ -2544,8 +2552,9 @@ void ReSolver1d::SolveRichardsEquation(SnowStation& Xdata, SurfaceFluxes& Sdata,
 										(1.-EMS[i].theta[ICE])*(Constants::density_ice/Constants::density_water)*(1.-EMS[i].PrefFlowArea)-EMS[i].theta[WATER])		//Don't over-saturate matrix part
 										));
 
-							EMS[i].theta[WATER]+=dtheta_w1;
-							EMS[i].theta[WATER_PREF]-=dtheta_w1;
+							EMS[i].theta[WATER] += dtheta_w1;
+							EMS[i].theta[WATER_PREF] -= dtheta_w1;
+
 							// Increment the PF->matrix transfer variable
 							EMS[i].theta_w_transfer += dtheta_w1;
 
@@ -2553,8 +2562,8 @@ void ReSolver1d::SolveRichardsEquation(SnowStation& Xdata, SurfaceFluxes& Sdata,
 								// This approach is equalizing both domains in case we still exceed the threshold:
 								const double tmp_theta_water_tot = EMS[i].theta[WATER] + EMS[i].theta[WATER_PREF];
 								const double dtheta_w2 = std::max(0., EMS[i].theta[WATER_PREF] + ( (EMS[i].VG.theta_r - tmp_theta_water_tot) * (1.-EMS[i].theta[ICE])*(Constants::density_ice/Constants::density_water)*(EMS[i].PrefFlowArea) ) / ((1.-EMS[i].theta[ICE])*(Constants::density_ice/Constants::density_water) - EMS[i].VG.theta_r));
-								EMS[i].theta[WATER_PREF] -= dtheta_w2;
 								EMS[i].theta[WATER] += dtheta_w2;
+								EMS[i].theta[WATER_PREF] -= dtheta_w2;
 								// Increment the PF->matrix transfer variable
 								EMS[i].theta_w_transfer += dtheta_w2;
 							}
@@ -2567,8 +2576,8 @@ void ReSolver1d::SolveRichardsEquation(SnowStation& Xdata, SurfaceFluxes& Sdata,
 
 						// Make sure that theta[WATER_PREF] is not negative and do the actual transfer!
 						const double dtheta_w3 = std::max(0., std::min(std::min(EMS[i].theta[WATER_PREF]-theta_d[i], 0.999*(1.-EMS[i-1].theta[ICE])*(Constants::density_ice/Constants::density_water)*(1.-EMS[i-1].PrefFlowArea)-EMS[i].theta[WATER]), theta_move));
-						EMS[i].theta[WATER]+=dtheta_w3;
-						EMS[i].theta[WATER_PREF]-=dtheta_w3;
+						EMS[i].theta[WATER] += dtheta_w3;
+						EMS[i].theta[WATER_PREF] -= dtheta_w3;
 						// Increment the PF->matrix transfer variable
 						EMS[i].theta_w_transfer += dtheta_w3;
 					}
