@@ -595,8 +595,8 @@ double SnLaws::compSoilThermalConductivity(const ElementData& Edata, const doubl
 			// Eq. 12 in Cosenza et al. (2003): Relationship between thermal conductivity and water content of soils using numerical modelling. https://doi.org/10.1046/j.1365-2389.2003.00539.x
 			const double n = 1. - Edata.theta[SOIL];	// n = porosity in Cosenza et al. (2003)
 			C_eff_soil = (0.8908 - 1.0959 * n) * Edata.soil[SOIL_K] + (1.2236 - 0.3485 * n) * (Edata.theta[WATER]+Edata.theta[WATER_PREF]);
-			// Now add ice contribution
-			C_eff_soil += Edata.theta[ICE] * SnLaws::conductivity_ice(Edata.Te);
+			// Now add ice contribution. We assume the same effect as with WATER, but scale to account for the higher thermal conductivity of ice
+			C_eff_soil += (1.2236 - 0.3485 * n) * Edata.theta[ICE] * (SnLaws::conductivity_ice(Edata.Te) / SnLaws::conductivity_water(Edata.Te));
 		} else {
 			throw UnknownValueException("Unknown soil thermal conductivity model (SOIL_THERMAL_CONDUCTIVITY) selected!", AT);
 		}
