@@ -79,7 +79,7 @@ double SnowDrift::compMassFlux(const ElementData& Edata, const double& ustar, co
 	const double weight = 0.02 * Constants::density_ice * (Edata.sp + 1.) * Constants::g * MM_TO_M(Edata.rg);
 	// weight = Edata.Rho*(Edata.sp + 1.)*Constants::g*MM_TO_M(Edata.rg);
 	static const double sig = 300.;
-	const double binding = 0.0015 * sig * Edata.N3 * Optim::pow2(Edata.rb/Edata.rg);
+	const double binding = 0.0015 * sig * Edata.N3 * Optim::pow2(Edata.rb/Edata.rg); // 0.0135 in Lehning et al. "A snowdrift index based on SNOWPACK model calculations" 2000 , 0.0015 in Lehning & Fierz, "Assessment of ..."  2008. See also Clifton et al. 2006
 	const double tau_thresh = SnowDrift::schmidt_drift_fudge * (weight + binding);  // Original value for fudge: 1. (Schmidt)
 	//const double ustar_thresh = sqrt(tau_thresh / Constants::density_air);
 	const double tau = Constants::density_air * Optim::pow2(ustar);

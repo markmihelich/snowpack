@@ -2076,6 +2076,8 @@ void Snowpack::compSnowFall(CurrentMeteo& Mdata, SnowStation& Xdata, double& cum
  * 	 - "EVENT" (default): use the EVENT scheme from Groot-Zwaaftink (this is the default if nothing is set - see Snowpack.h),
  * 	 - "PARAMETERIZED": to use the same hn_density_parameterization as regular snowfall (set in ini file or default LEHNING_NEW), 
  *   -  a member of the hn_density_parameterization: to use a specific scheme other than the one used for 'normal' snowfall. 
+ *  @TODO: Ideally, we'd want to pass the microstructure (elementdata) of the eroded snow to this function, so that we can use it to modify the 
+ *		dendricity and sphericity of the redeposited snow, instead of treating the redeposited snow as new snow. 
  */
 void Snowpack::RedepositSnow(CurrentMeteo Mdata, SnowStation& Xdata, SurfaceFluxes& Sdata, double redeposit_mass, const std::string density_redep)
 {

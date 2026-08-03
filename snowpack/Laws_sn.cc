@@ -1067,7 +1067,7 @@ double SnLaws::newSnowDensityPara(const std::string& i_hn_model,
 	RH  *= 100.;
 	HH  = floor(HH);
 
-	if (i_hn_model == "LEHNING_OLD") {
+	if (i_hn_model == "LEHNING_OLD") { // Lehning et al. (2002): https://doi.org/10.1016/S0165-232X(02)00072-1 based on wind speeds 0-12 m/s
 		static const double alpha=70., beta=30., gamma=10., delta=0.4;
 		static const double eta=30., phi=6.0, mu=-3.0, nu=-0.5;
 		rho_hn = alpha + beta*TA + gamma*TSS +  delta*RH + eta*VW + phi*TA*TSS + mu*TA*VW + nu*RH*VW;
