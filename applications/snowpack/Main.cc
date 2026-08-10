@@ -676,7 +676,7 @@ inline void real_main (int argc, char *argv[])
 						if (slope.opposite == 0) slope.opposite = slope.nSlopes-1; 
 						slope.wind_trans24_vec[slope.opposite] = qr_Hdata.at(i_hz).wind_trans24; //save wind transport to the lee slope
 
-						cumsum.drift.assign(cumsum.drift.size(), 0.); 
+						cumsum.drift[slope.sector] = 0.;  // Reset current slope after it has been dumped to the hazard data.
 					}
 
 					// Update erosion mass from windward virtual slope
