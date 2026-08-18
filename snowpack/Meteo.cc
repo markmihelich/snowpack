@@ -156,9 +156,12 @@ double Meteo::parametrizeSnowZ0(const SnowStation& Xdata, CurrentMeteo& Mdata) c
  * @param ustar Friction velocity.
  * @param psi_s Stability correction for scalars.
  * @param psi_m Stability correction for momentum.
- * @param stable Flag to signal that we solve for 1: stable conditions, or -1: unstable conditions (determined upon the first iteration)
+ * @param stable Flag fixing the regime for the whole iteration: 1 for stable conditions, -1 for unstable conditions.
+ *               It is decided once from the (iteration-independent) sign of (ta_v - t_surf_v), not re-evaluated from
+ *               stab_ratio, because stab_ratio's denominator (z_ratio - psi_s) can itself change sign as psi_s is
+ *               updated, which would otherwise make the regime flip-flop and prevent convergence.
  */
-void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, const double& t_surf_v, const double& t_surf, const double& zref, const double& vw, const double& z_ratio, const double &ustar, double &psi_s, double &psi_m, int& stable)
+void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, const double& t_surf_v, const double& t_surf, const double& zref, const double& vw, const double& z_ratio, const double &ustar, double &psi_s, double &psi_m, const int& stable)
 {
 	if (use_stability == NEUTRAL) { //prevent recomputing ustar, for consistency
 		psi_m = psi_s = 0.;
@@ -170,9 +173,8 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 	stab_ratio = -Constants::karman * zref * Tstar * Constants::g / (t_surf * Optim::pow2(ustar));
 	stab_ratio = std::min(stab_ratio, 1.0); // clamp to avoid numerical issues in stability functions for very stable conditions
 
-	if (stab_ratio > 0. || stable > 0) { // stable
-		stable = 1;
-		stab_ratio = std::max(0., stab_ratio);	// For the case we solve for stable, but while iterating, the stab_ratio < 0.
+	if (stable > 0) { // stable
+		stab_ratio = std::max(0., stab_ratio); // stab_ratio may transiently go negative while iterating; the regime itself is fixed
 		switch(use_stability) {
 			case MO_HOLTSLAG: {
 			// Holtslag and DeBruin (1988) prepared from Ed Andreas
@@ -235,7 +237,7 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 			throw InvalidArgumentException("Unsupported atmospheric stability parametrization", AT);
 		}
 	} else { //unstable
-		stable = -1;
+		stab_ratio = std::min(0., stab_ratio); // stab_ratio may transiently go positive while iterating; the regime itself is fixed
 		// Paulson - the original
 		const double dummy1 = pow((1. - 15. * stab_ratio), 0.25);
 		psi_m = 2. * log(0.5 * (1. + dummy1)) + log(0.5 * (1. + Optim::pow2(dummy1)))
@@ -288,7 +290,11 @@ void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const double
 	const double z_ratio = log((zref - d_pump) / Mdata.z0);
 	double ustar_old, ustar = Constants::karman * vw / (z_ratio - psi_m); //at first, psi_m=0
 	unsigned int iter = 0;
-	int stable = 0; // Set flag to 0: not yet determined if we are in the stable or unstable regime
+	// Fix the regime once from the (iteration-independent) sign of the virtual temperature difference, rather than
+	// re-deriving it from stab_ratio at each iteration: stab_ratio's denominator (z_ratio - psi_s) can change sign
+	// as psi_s gets updated, which would otherwise make the regime flip-flop between stable and unstable and
+	// prevent the iteration from converging.
+	const int stable = (ta_v >= t_surf_v) ? 1 : -1;
 	do {
 		iter++;
 		ustar_old = ustar;

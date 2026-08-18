@@ -62,7 +62,7 @@ class Meteo {
 		                                  const mio::Date& current_date, const int& time_span, const int& increment);
 		static void RichardsonStability(const double& ta_v, const double& t_surf_v, const double& zref, const double& vw, double &psi_s, double &psi_m);
 		static void MOStability(const ATM_STABILITY& use_stability, const double& ta_v, const double& t_surf_v, const double& t_surf,
-		                                       const double& zref, const double& vw, const double& z_ratio, const double &ustar, double &psi_s, double &psi_m, int &stable);
+		                                       const double& zref, const double& vw, const double& z_ratio, const double &ustar, double &psi_s, double &psi_m, const int& stable);
 
 		double parametrizeSnowZ0(const SnowStation& Xdata, CurrentMeteo& Mdata) const;
 
