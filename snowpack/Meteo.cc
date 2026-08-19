@@ -171,7 +171,11 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 	const double Tstar = Constants::karman * (t_surf_v - ta_v) / (z_ratio - psi_s);
 	double stab_ratio;
 	stab_ratio = -Constants::karman * zref * Tstar * Constants::g / (t_surf * Optim::pow2(ustar));
-	stab_ratio = std::min(stab_ratio, 1.0); // clamp to avoid numerical issues in stability functions for very stable conditions
+	// No magnitude clamp here: none of the stability functions below have a domain restriction on stab_ratio's
+	// magnitude (only its sign matters, enforced below), and the case that actually needs guarding against --
+	// psi growing large enough to collapse the (z_ratio - psi) denominator used for ustar/Tstar -- is caught
+	// directly by the denominator-margin fallback to neutral in MicroMet(), which is a tighter, more principled
+	// check than an arbitrary cap on stab_ratio itself.
 
 	if (stable > 0) { // stable
 		stab_ratio = std::max(0., stab_ratio); // stab_ratio may transiently go negative while iterating; the regime itself is fixed
@@ -308,6 +312,18 @@ void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const double
 		} else {
 			MOStability(stability, ta_v, t_surf_v, t_surf, zref, vw, z_ratio, ustar, psi_s, psi_m, stable);
 		}
+
+		// Both psi_m and psi_s are about to be used as (z_ratio - psi) denominators (for ustar below, and for
+		// Tstar on the next iteration); if either has grown large enough to bring that denominator close to zero,
+		// the iteration blows up in magnitude instead of converging. Fall back to a neutral profile rather than
+		// let that happen.
+		static const double denom_safety_margin = 0.1; // fraction of z_ratio below which the denominator is considered too small
+		if (fabs(z_ratio - psi_m) < denom_safety_margin*z_ratio || fabs(z_ratio - psi_s) < denom_safety_margin*z_ratio) {
+			psi_m = psi_s = 0.;
+			ustar = Constants::karman * vw / z_ratio;
+			break;
+		}
+
 		// Update ustar with new psi_m (in case of NEUTRAL, psi_m=0 so it recomputes the exact same value)
 		if (!legacy_stability_bug) ustar = Constants::karman * vw / (z_ratio - psi_m);
 	} while ( (iter<max_iter) && (fabs(ustar_old - ustar) > eps1) );
