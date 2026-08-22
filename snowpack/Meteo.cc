@@ -171,15 +171,9 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 	const double Tstar = Constants::karman * (t_surf_v - ta_v) / (z_ratio - psi_s);
 	double stab_ratio;
 	stab_ratio = -Constants::karman * zref * Tstar * Constants::g / (t_surf * Optim::pow2(ustar));
-	// No magnitude clamp here: none of the stability functions below have a domain restriction on stab_ratio's
-	// magnitude (only its sign matters, enforced below), and the case that actually needs guarding against --
-	// psi growing large enough to collapse the (z_ratio - psi) denominator used for ustar/Tstar -- is caught
-	// directly by the denominator-margin fallback to neutral in MicroMet(), which is a tighter, more principled
-	// check than an arbitrary cap on stab_ratio itself.
 
 	if (stable > 0) { // stable
-		stab_ratio = std::max(0., stab_ratio); // stab_ratio may transiently go negative while iterating; the regime itself is fixed
-		switch(use_stability) {
+			switch(use_stability) {
 			case MO_HOLTSLAG: {
 			// Holtslag and DeBruin (1988) prepared from Ed Andreas
 			psi_m = psi_s = -(0.7 * stab_ratio + 0.75 * (stab_ratio - 14.28)
@@ -241,7 +235,6 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 			throw InvalidArgumentException("Unsupported atmospheric stability parametrization", AT);
 		}
 	} else { //unstable
-		stab_ratio = std::min(0., stab_ratio); // stab_ratio may transiently go positive while iterating; the regime itself is fixed
 		// Paulson - the original
 		const double dummy1 = pow((1. - 15. * stab_ratio), 0.25);
 		psi_m = 2. * log(0.5 * (1. + dummy1)) + log(0.5 * (1. + Optim::pow2(dummy1)))
@@ -313,15 +306,21 @@ void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const double
 			MOStability(stability, ta_v, t_surf_v, t_surf, zref, vw, z_ratio, ustar, psi_s, psi_m, stable);
 		}
 
-		// Both psi_m and psi_s are about to be used as (z_ratio - psi) denominators (for ustar below, and for
-		// Tstar on the next iteration); if either has grown large enough to bring that denominator close to zero,
-		// the iteration blows up in magnitude instead of converging. Fall back to a neutral profile rather than
-		// let that happen.
-		static const double denom_safety_margin = 0.1; // fraction of z_ratio below which the denominator is considered too small
-		if (fabs(z_ratio - psi_m) < denom_safety_margin*z_ratio || fabs(z_ratio - psi_s) < denom_safety_margin*z_ratio) {
-			psi_m = psi_s = 0.;
-			ustar = Constants::karman * vw / z_ratio;
-			break;
+		// Both psi_m and psi_s are about to be used as (z_ratio - psi) denominators (for ustar below, and for Tstar
+		// on the next iteration). Across every stability model (including RICHARDSON's own separate formulas),
+		// psi only ever grows large and positive under increasingly unstable conditions; 
+		static const double margin = 0.01; // fraction of z_ratio to keep as a safety buffer
+		const double max_allowed_psi = (1. - margin) * z_ratio;
+		if (psi_m > max_allowed_psi || psi_s > max_allowed_psi) {
+			if (stable < 0) {
+				const double scale = max_allowed_psi / std::max(psi_m, psi_s);
+				psi_m *= scale;
+				psi_s *= scale;
+			} else {
+				psi_m = psi_s = 0.;
+				ustar = Constants::karman * vw / z_ratio;
+				break;
+			}
 		}
 
 		// Update ustar with new psi_m (in case of NEUTRAL, psi_m=0 so it recomputes the exact same value)
