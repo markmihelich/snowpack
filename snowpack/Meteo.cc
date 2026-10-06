@@ -156,8 +156,12 @@ double Meteo::parametrizeSnowZ0(const SnowStation& Xdata, CurrentMeteo& Mdata) c
  * @param ustar Friction velocity.
  * @param psi_s Stability correction for scalars.
  * @param psi_m Stability correction for momentum.
+ * @param stable Flag fixing the regime for the whole iteration: 1 for stable conditions, -1 for unstable conditions.
+ *               It is decided once from the (iteration-independent) sign of (ta_v - t_surf_v), not re-evaluated from
+ *               stab_ratio, because stab_ratio's denominator (z_ratio - psi_s) can itself change sign as psi_s is
+ *               updated, which would otherwise make the regime flip-flop and prevent convergence.
  */
-void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, const double& t_surf_v, const double& t_surf, const double& zref, const double& vw, const double& z_ratio, const double &ustar, double &psi_s, double &psi_m)
+void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, const double& t_surf_v, const double& t_surf, const double& zref, const double& vw, const double& z_ratio, const double &ustar, double &psi_s, double &psi_m, const int& stable)
 {
 	if (use_stability == NEUTRAL) { //prevent recomputing ustar, for consistency
 		psi_m = psi_s = 0.;
@@ -167,10 +171,9 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 	const double Tstar = Constants::karman * (t_surf_v - ta_v) / (z_ratio - psi_s);
 	double stab_ratio;
 	stab_ratio = -Constants::karman * zref * Tstar * Constants::g / (t_surf * Optim::pow2(ustar));
-	stab_ratio = std::min(stab_ratio, 1.0); // clamp to avoid numerical issues in stability functions for very stable conditions
 
-	if (stab_ratio > 0.) { // stable
-		switch(use_stability) {
+	if (stable > 0) { // stable
+			switch(use_stability) {
 			case MO_HOLTSLAG: {
 			// Holtslag and DeBruin (1988) prepared from Ed Andreas
 			psi_m = psi_s = -(0.7 * stab_ratio + 0.75 * (stab_ratio - 14.28)
@@ -284,6 +287,11 @@ void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const double
 	const double z_ratio = log((zref - d_pump) / Mdata.z0);
 	double ustar_old, ustar = Constants::karman * vw / (z_ratio - psi_m); //at first, psi_m=0
 	unsigned int iter = 0;
+	// Fix the regime once from the (iteration-independent) sign of the virtual temperature difference, rather than
+	// re-deriving it from stab_ratio at each iteration: stab_ratio's denominator (z_ratio - psi_s) can change sign
+	// as psi_s gets updated, which would otherwise make the regime flip-flop between stable and unstable and
+	// prevent the iteration from converging.
+	const int stable = (ta_v >= t_surf_v) ? 1 : -1;
 	do {
 		iter++;
 		ustar_old = ustar;
@@ -293,10 +301,28 @@ void Meteo::MicroMet(const SnowStation& Xdata, CurrentMeteo &Mdata, const double
 			RichardsonStability(ta_v, t_surf_v, zref, vw, psi_s, psi_m); //compute ustar & psi_s
 		} else if (!research_mode && (Mdata.tss > 273.) && (Mdata.ta > 277.)) {
 			//force MO_MICHLMAYR for operational mode when temperatures are high enough
-			MOStability(Meteo::MO_MICHLMAYR, ta_v, t_surf_v, t_surf, zref, vw, z_ratio, ustar, psi_s, psi_m);
+			MOStability(Meteo::MO_MICHLMAYR, ta_v, t_surf_v, t_surf, zref, vw, z_ratio, ustar, psi_s, psi_m, stable);
 		} else {
-			MOStability(stability, ta_v, t_surf_v, t_surf, zref, vw, z_ratio, ustar, psi_s, psi_m);
+			MOStability(stability, ta_v, t_surf_v, t_surf, zref, vw, z_ratio, ustar, psi_s, psi_m, stable);
 		}
+
+		// Both psi_m and psi_s are about to be used as (z_ratio - psi) denominators (for ustar below, and for Tstar
+		// on the next iteration). Across every stability model (including RICHARDSON's own separate formulas),
+		// psi only ever grows large and positive under increasingly unstable conditions; 
+		static const double margin = 0.01; // fraction of z_ratio to keep as a safety buffer
+		const double max_allowed_psi = (1. - margin) * z_ratio;
+		if (psi_m > max_allowed_psi || psi_s > max_allowed_psi) {
+			if (stable < 0) {
+				const double scale = max_allowed_psi / std::max(psi_m, psi_s);
+				psi_m *= scale;
+				psi_s *= scale;
+			} else {
+				psi_m = psi_s = 0.;
+				ustar = Constants::karman * vw / z_ratio;
+				break;
+			}
+		}
+
 		// Update ustar with new psi_m (in case of NEUTRAL, psi_m=0 so it recomputes the exact same value)
 		if (!legacy_stability_bug) ustar = Constants::karman * vw / (z_ratio - psi_m);
 	} while ( (iter<max_iter) && (fabs(ustar_old - ustar) > eps1) );
