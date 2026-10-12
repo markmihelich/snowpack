@@ -171,6 +171,7 @@ void Meteo::MOStability(const ATM_STABILITY& use_stability, const double& ta_v, 
 	const double Tstar = Constants::karman * (t_surf_v - ta_v) / (z_ratio - psi_s);
 	double stab_ratio;
 	stab_ratio = -Constants::karman * zref * Tstar * Constants::g / (t_surf * Optim::pow2(ustar));
+	stab_ratio = std::min(stab_ratio, 10.0); //stability-ratio clamp of 10, corresponding to Holtslag and de Bruin stability range.
 
 	if (stable > 0) { // stable
 			switch(use_stability) {
