@@ -60,7 +60,7 @@ static double get_double(const SnowpackConfig& cfg, const std::string& key, cons
 	return value;
 }
 
-static double get_sn_dt(const SnowpackConfig& cfg) 
+static double get_sn_dt(const SnowpackConfig& cfg)
 {
 	//Calculation time step in seconds as derived from CALCULATION_STEP_LENGTH
 	const double calculation_step_length = cfg.get("CALCULATION_STEP_LENGTH", "Snowpack");
@@ -276,8 +276,8 @@ void PhaseChange::compSubSurfaceFrze(ElementData& Edata, const unsigned int nSol
 		if (!Edata.checkVolContent()) {
 			prn_msg(__FILE__, __LINE__, "err", date_in, "Sum theta[I,W,A,S] > 1");
 			prn_msg(__FILE__, __LINE__, "msg-", Date(),
-			        "Ice: %f, Water: %f, Water_pref: %f, Air: %f Soil: %f",
-			        Edata.theta[ICE], Edata.theta[WATER], Edata.theta[WATER_PREF], Edata.theta[AIR], Edata.theta[SOIL]);
+			        "Ice: %f, Water: %f, Water_pref: %f, Air: %f Soil: %f -> sum= %f",
+			        Edata.theta[ICE], Edata.theta[WATER], Edata.theta[WATER_PREF], Edata.theta[AIR], Edata.theta[SOIL], Edata.theta[ICE]+Edata.theta[WATER]+Edata.theta[WATER_PREF]+Edata.theta[AIR]+Edata.theta[SOIL]);
 			throw IOException("In compSubSurfaceFrze!", AT);
 		}
 		dT = dth_i / A;	// Recalculate temperature change, as phase change may be limited
