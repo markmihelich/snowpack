@@ -143,7 +143,6 @@ https://snowpack.slf.ch
 			<option value="TRUE">
 				<parameter key="TS_FORMAT" type="alternative" optional="false">
 					<option value="SMET">
-						<include file="meteoio_timeseries_output.xml"/>
 						<parameter key="ACDD_WRITE" label="Write ACDD metadata" type="alternative">
 							<option value="TRUE"><reference name="ACDD"/></option>
 							<option value="FALSE"/>
