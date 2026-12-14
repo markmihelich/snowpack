@@ -107,6 +107,7 @@ bool SnowpackConfig::initStaticData()
 	advancedConfig["T_CRAZY_MIN"] = "210.";
 	advancedConfig["VARIANT"] = "DEFAULT";
 	advancedConfig["VISCOSITY_MODEL"] = "DEFAULT";
+	advancedConfig["WETTING_COUNTS_REFROZEN"] = "false"; //Ride fork (SB-01): the first-wetting marker also counts water that froze within the step (rain or melt refreezing in cold snow)
 	advancedConfig["WATER_LAYER"] = "false";
 	advancedConfig["WATERTRANSPORTMODEL_SNOW"]="BUCKET";
 	advancedConfig["WATERTRANSPORTMODEL_SOIL"]="BUCKET";

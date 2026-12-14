@@ -81,6 +81,7 @@ class Metamorphism {
 		const std::string metamorphism_model;
 		const double sn_dt, new_snow_grain_size;
 		const double melt_crust_relaxation_sp_threshold;
+		const bool wetting_counts_refrozen; ///< WETTING_COUNTS_REFROZEN: the first-wetting test also counts water that froze during the step
 };
 
 #endif //End of Metamorphism.h

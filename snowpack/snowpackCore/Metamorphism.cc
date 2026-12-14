@@ -254,6 +254,22 @@ static double get_melt_crust_relaxation_sp_threshold(const SnowpackConfig& cfg)
 }
 
 
+/*
+ * WETTING_COUNTS_REFROZEN (SnowpackAdvanced, default false: upstream behavior).
+ * The first-wetting test below runs after water transport and phase change, so rain or meltwater that enters a cold
+ * element and freezes within the same calculation step leaves theta[WATER] = 0 at the test, and the element is never
+ * marked wet (mk 10+), so it never becomes a melt form or melt-freeze crust (only IFil past 700 kg m-3).
+ * With this key true, the test counts the water that froze in the element during the step as well: the step's net
+ * freezing, -dth_w where dth_w < 0 (dth_w is reset in PhaseChange::initialize at the step's first sub-step and
+ * accumulated by every phase change in the step, the subsurface refreeze after water transport included).
+ */
+static bool get_wetting_counts_refrozen(const SnowpackConfig& cfg)
+{
+	bool value = false;
+	cfg.getValue("WETTING_COUNTS_REFROZEN", "SnowpackAdvanced", value, IOUtils::nothrow);
+	return value;
+}
+
 static double get_nsgs(const SnowpackConfig& cfg)
 {
 	const double nsgs = cfg.get("NEW_SNOW_GRAIN_SIZE", "SnowpackAdvanced");
@@ -261,7 +277,8 @@ static double get_nsgs(const SnowpackConfig& cfg)
 }
 
 Metamorphism::Metamorphism(const SnowpackConfig& cfg)
-              : metamorphism_model( get_model(cfg) ), sn_dt( get_sn_dt(cfg) ), new_snow_grain_size( get_nsgs(cfg) ), melt_crust_relaxation_sp_threshold( get_melt_crust_relaxation_sp_threshold(cfg) )
+              : metamorphism_model( get_model(cfg) ), sn_dt( get_sn_dt(cfg) ), new_snow_grain_size( get_nsgs(cfg) ), melt_crust_relaxation_sp_threshold( get_melt_crust_relaxation_sp_threshold(cfg) ),
+                wetting_counts_refrozen( get_wetting_counts_refrozen(cfg) )
 {
 	const map<string, MetaModelFn>::const_iterator it1 = mapMetamorphismModel.find(metamorphism_model);
 	if (it1 == mapMetamorphismModel.end())
@@ -730,10 +747,12 @@ void Metamorphism::metamorphismDEFAULT(const CurrentMeteo& Mdata, SnowStation& X
 		// Compute residual water content
 		EMS[e].snowResidualWaterContent();
 		// Check for first wetting
-		if ((EMS[e].theta[WATER] > 0.015) && (marker < 10)) {
+		// WETTING_COUNTS_REFROZEN: also count the water that froze in this element during the step (see above)
+		const double theta_wetting = EMS[e].theta[WATER] + ((wetting_counts_refrozen && EMS[e].dth_w < 0.) ? -EMS[e].dth_w : 0.);
+		if ((theta_wetting > 0.015) && (marker < 10)) {
 			// Non-dendritic snow: thrsh ori 0.3 changed by S.Bellaire to get thinner crusts (13.03.2006)
 			// Dendritic snow: very rapid change to melt forms
-			if ((EMS[e].theta[WATER] > 0.35 * EMS[e].res_wat_cont) || (marker < 1)) {
+			if ((theta_wetting > 0.35 * EMS[e].res_wat_cont) || (marker < 1)) {
 				EMS[e].mk += 10;
 			}
 		}

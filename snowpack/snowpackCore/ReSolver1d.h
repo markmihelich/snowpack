@@ -74,6 +74,7 @@ class ReSolver1d {
 		K_frozen_soilTypes K_frozen_soilType;		//Implemented choices: IGNORE (recommended), OMEGA, LIQUIDPORESPACE
 		double omega;					//The value of omega to use when K_frozen_soilType == OMEGA.
 		bool enable_pref_flow;				//true: dual domain approach, false: classic Richards equation.
+		bool fast_freeze_bisection;			//Ride fork (SB-19), FAST_FREEZE_BISECTION: soil-freezing bisection without its repeated and discarded retention-curve calls (same result)
 		double pref_flow_param_th;			//Tuning parameter: saturation threshold in preferential flow
 		double pref_flow_param_N;			//Tuning parameter: number of preferential flow paths for heat exchange
 		double pref_flow_param_heterogeneity_factor;	//Tuning parameter: heterogeneity factor for grain size

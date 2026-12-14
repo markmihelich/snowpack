@@ -133,6 +133,15 @@ ReSolver1d::ReSolver1d(const SnowpackConfig& cfg, const bool& matrix_part)
 		BottomBC=SEAICE;
 	}
 
+	// Ride fork (SB-19): FAST_FREEZE_BISECTION (SnowpackAdvanced, default false: upstream code path). The soil-freezing
+	// bisection below evaluates the retention curve 12 times per iteration: 4 of them the same fromHtoTHETA(hw0), 3 for a
+	// secant estimate that is then discarded ("Secant calculation needs verification"), 2 for end-point values only the
+	// secant uses, and the end-point errors again although one end point is the previous midpoint. With this key true
+	// the loop computes fromHtoTHETA(hw0) once, the midpoint's error once, and reuses an end point's error after it moves;
+	// every value it keeps is computed by the same expression, so the result is the same.
+	fast_freeze_bisection = false;
+	cfg.getValue("FAST_FREEZE_BISECTION", "SnowpackAdvanced", fast_freeze_bisection, IOUtils::nothrow);
+
 	//Check for preferential flow
 	cfg.getValue("PREF_FLOW", "SnowpackAdvanced", enable_pref_flow);
 	cfg.getValue("PREF_FLOW_PARAM_TH", "SnowpackAdvanced", pref_flow_param_th);
@@ -1838,35 +1847,72 @@ void ReSolver1d::SolveRichardsEquation(SnowStation& Xdata, SurfaceFluxes& Sdata,
 									}
 									BS_converged=true;
 								}
+								// SB-19 (FAST_FREEZE_BISECTION): fromHtoTHETA(hw0) once, and the end points' errors kept between iterations
+								const double fb_theta_hw0 = fast_freeze_bisection ? EMS[i].VG.fromHtoTHETA(hw0) : 0.;
+								bool fb_have_err_a = false, fb_have_err_b = false;
+								double fb_err_a = 0., fb_err_b = 0.;
 								while (BS_converged==false && BS_iter < BS_MAX_ITER) {
 									BS_iter++;
-									delta_Te_ak=((theta_i_np1_m[i] - theta_i_n[i]) + ak) / ((tmp_c_p * tmp_rho) / ( Constants::density_ice * Constants::lh_fusion ));			//Change in element temperature associated with change in ice content
-									delta_Te_bk=((theta_i_np1_m[i] - theta_i_n[i]) + bk) / ((tmp_c_p * tmp_rho) / ( Constants::density_ice * Constants::lh_fusion ));			//Change in element temperature associated with change in ice content
-									delta_w_ak=(EMS[i].VG.fromHtoTHETA(hw0+(Constants::lh_fusion/(Constants::g*EMS[i].meltfreeze_tk))*std::min(0., (EMS[i].Te + delta_Te_adv[i] + delta_Te_adv_i[i] + delta_Te[i] + delta_Te_ak)-EMS[i].meltfreeze_tk))) - theta_np1_mp1[i];
-									delta_w_bk=(EMS[i].VG.fromHtoTHETA(hw0+(Constants::lh_fusion/(Constants::g*EMS[i].meltfreeze_tk))*std::min(0., (EMS[i].Te + delta_Te_adv[i] + delta_Te_adv_i[i] + delta_Te[i] + delta_Te_bk)-EMS[i].meltfreeze_tk))) - theta_np1_mp1[i];
-									//Now calculate bisect
-									ck1=(ak+bk)/2.;
-									delta_Te_ck1=((theta_i_np1_m[i] - theta_i_n[i]) + ck1) / ((tmp_c_p * tmp_rho) / ( Constants::density_ice * Constants::lh_fusion ));			//Change in element temperature associated with change in ice content
-									delta_w_ck1=(EMS[i].VG.fromHtoTHETA(hw0+(Constants::lh_fusion/(Constants::g*EMS[i].meltfreeze_tk))*std::min(0., (EMS[i].Te + delta_Te_adv[i] + delta_Te_adv_i[i] + delta_Te[i] + delta_Te_ck1)-EMS[i].meltfreeze_tk))) - theta_np1_mp1[i];
-									//Now check secant
-									ck=((delta_w_bk + bk*(Constants::density_ice/Constants::density_water))*ak  -  (delta_w_ak + ak*(Constants::density_ice/Constants::density_water))*bk)  /  ((delta_w_bk + bk*(Constants::density_ice/Constants::density_water)) - (delta_w_ak + ak*(Constants::density_ice/Constants::density_water)));
-									delta_Te_ck=((theta_i_np1_m[i] - theta_i_n[i]) + ck) / ((tmp_c_p * tmp_rho) / ( Constants::density_ice * Constants::lh_fusion ));			//Change in element temperature associated with change in ice content
-									delta_w_ck=(EMS[i].VG.fromHtoTHETA(hw0+(Constants::lh_fusion/(Constants::g*EMS[i].meltfreeze_tk))*std::min(0., (EMS[i].Te + delta_Te_adv[i] + delta_Te_adv_i[i] + delta_Te[i] + delta_Te_ck)-EMS[i].meltfreeze_tk))) - theta_np1_mp1[i];
-									//Now check if bisect or secant is a better approximation
-									const double err_ak = EMS[i].VG.fromHtoTHETA(hw0+(Constants::lh_fusion/(Constants::g*EMS[i].meltfreeze_tk))*((EMS[i].Te + delta_Te_adv[i] + delta_Te_adv_i[i] + delta_Te[i] + delta_Te_ak)-EMS[i].meltfreeze_tk))   +   (((theta_i_np1_m[i] - theta_i_n[i]) + ak)*(Constants::density_ice/Constants::density_water))   -   EMS[i].VG.fromHtoTHETA(hw0);
-									const double err_bk = EMS[i].VG.fromHtoTHETA(hw0+(Constants::lh_fusion/(Constants::g*EMS[i].meltfreeze_tk))*((EMS[i].Te + delta_Te_adv[i] + delta_Te_adv_i[i] + delta_Te[i] + delta_Te_bk)-EMS[i].meltfreeze_tk))   +   (((theta_i_np1_m[i] - theta_i_n[i]) + bk)*(Constants::density_ice/Constants::density_water))   -   EMS[i].VG.fromHtoTHETA(hw0);
-									const double err_ck = EMS[i].VG.fromHtoTHETA(hw0+(Constants::lh_fusion/(Constants::g*EMS[i].meltfreeze_tk))*((EMS[i].Te + delta_Te_adv[i] + delta_Te_adv_i[i] + delta_Te[i] + delta_Te_ck)-EMS[i].meltfreeze_tk))   +   (((theta_i_np1_m[i] - theta_i_n[i]) + ck)*(Constants::density_ice/Constants::density_water))   -   EMS[i].VG.fromHtoTHETA(hw0);
-									const double err_ck1 = EMS[i].VG.fromHtoTHETA(hw0+(Constants::lh_fusion/(Constants::g*EMS[i].meltfreeze_tk))*((EMS[i].Te + delta_Te_adv[i] + delta_Te_adv_i[i] + delta_Te[i] + delta_Te_ck1)-EMS[i].meltfreeze_tk))   +   (((theta_i_np1_m[i] - theta_i_n[i]) + ck1)*(Constants::density_ice/Constants::density_water))   -   EMS[i].VG.fromHtoTHETA(hw0);
-									double err_c = err_ck;
-									//if(fabs(err_ck) > fabs(err_ck1)) {	// For now, only consider bisect. Secant calculation needs verification.
+									double err_ak=0., err_bk=0., err_c=0.;
+									if (fast_freeze_bisection) {
+										// SB-19: same values as the else branch, without the repeated and discarded calls
+										const double T_base = EMS[i].Te + delta_Te_adv[i] + delta_Te_adv_i[i] + delta_Te[i];
+										const double lh_gT = (Constants::lh_fusion/(Constants::g*EMS[i].meltfreeze_tk));
+										const double C_cap = ((tmp_c_p * tmp_rho) / ( Constants::density_ice * Constants::lh_fusion ));
+										delta_Te_ak=((theta_i_np1_m[i] - theta_i_n[i]) + ak) / C_cap;
+										delta_Te_bk=((theta_i_np1_m[i] - theta_i_n[i]) + bk) / C_cap;
+										if (WriteDebugOutput) {
+											delta_w_ak=(EMS[i].VG.fromHtoTHETA(hw0+lh_gT*std::min(0., (T_base + delta_Te_ak)-EMS[i].meltfreeze_tk))) - theta_np1_mp1[i];
+											delta_w_bk=(EMS[i].VG.fromHtoTHETA(hw0+lh_gT*std::min(0., (T_base + delta_Te_bk)-EMS[i].meltfreeze_tk))) - theta_np1_mp1[i];
+										}
+										ck1=(ak+bk)/2.;
+										delta_Te_ck1=((theta_i_np1_m[i] - theta_i_n[i]) + ck1) / C_cap;
+										const double x_ck1 = (T_base + delta_Te_ck1)-EMS[i].meltfreeze_tk;
+										const double th_ck1 = EMS[i].VG.fromHtoTHETA(hw0+lh_gT*x_ck1);
+										delta_w_ck1=((x_ck1 <= 0.) ? th_ck1 : EMS[i].VG.fromHtoTHETA(hw0+lh_gT*std::min(0., x_ck1))) - theta_np1_mp1[i];
+										if (!fb_have_err_a) {
+											fb_err_a = EMS[i].VG.fromHtoTHETA(hw0+lh_gT*((T_base + delta_Te_ak)-EMS[i].meltfreeze_tk))   +   (((theta_i_np1_m[i] - theta_i_n[i]) + ak)*(Constants::density_ice/Constants::density_water))   -   fb_theta_hw0;
+											fb_have_err_a = true;
+										}
+										if (!fb_have_err_b) {
+											fb_err_b = EMS[i].VG.fromHtoTHETA(hw0+lh_gT*((T_base + delta_Te_bk)-EMS[i].meltfreeze_tk))   +   (((theta_i_np1_m[i] - theta_i_n[i]) + bk)*(Constants::density_ice/Constants::density_water))   -   fb_theta_hw0;
+											fb_have_err_b = true;
+										}
+										err_ak = fb_err_a;
+										err_bk = fb_err_b;
 										ck=ck1;
 										delta_Te_ck=delta_Te_ck1;
 										delta_w_ck=delta_w_ck1;
-										err_c = err_ck1;
-									//}
-									if(WriteDebugOutput) {
-										const double tmp_T = EMS[i].Te + delta_Te_adv[i] + delta_Te_adv_i[i] + delta_Te[i] + delta_Te_i[i] + delta_Te_ck;
-										std::cout << "BS_ITER [" << BS_iter << std::scientific << "]: a=" << ak << " b=" << bk << " c=" << ck << " " << delta_w_ck << " " << tmp_T << " " << EMS[i].meltfreeze_tk << ": fa: " << (delta_w_ak + ak*(Constants::density_ice/Constants::density_water)) << " fb: " << (delta_w_bk + bk*(Constants::density_ice/Constants::density_water)) << " fc: " << (delta_w_ck + ck*(Constants::density_ice/Constants::density_water)) << "\n" << std::fixed;
+										err_c = th_ck1   +   (((theta_i_np1_m[i] - theta_i_n[i]) + ck1)*(Constants::density_ice/Constants::density_water))   -   fb_theta_hw0;
+									} else {
+										delta_Te_ak=((theta_i_np1_m[i] - theta_i_n[i]) + ak) / ((tmp_c_p * tmp_rho) / ( Constants::density_ice * Constants::lh_fusion ));			//Change in element temperature associated with change in ice content
+										delta_Te_bk=((theta_i_np1_m[i] - theta_i_n[i]) + bk) / ((tmp_c_p * tmp_rho) / ( Constants::density_ice * Constants::lh_fusion ));			//Change in element temperature associated with change in ice content
+										delta_w_ak=(EMS[i].VG.fromHtoTHETA(hw0+(Constants::lh_fusion/(Constants::g*EMS[i].meltfreeze_tk))*std::min(0., (EMS[i].Te + delta_Te_adv[i] + delta_Te_adv_i[i] + delta_Te[i] + delta_Te_ak)-EMS[i].meltfreeze_tk))) - theta_np1_mp1[i];
+										delta_w_bk=(EMS[i].VG.fromHtoTHETA(hw0+(Constants::lh_fusion/(Constants::g*EMS[i].meltfreeze_tk))*std::min(0., (EMS[i].Te + delta_Te_adv[i] + delta_Te_adv_i[i] + delta_Te[i] + delta_Te_bk)-EMS[i].meltfreeze_tk))) - theta_np1_mp1[i];
+										//Now calculate bisect
+										ck1=(ak+bk)/2.;
+										delta_Te_ck1=((theta_i_np1_m[i] - theta_i_n[i]) + ck1) / ((tmp_c_p * tmp_rho) / ( Constants::density_ice * Constants::lh_fusion ));			//Change in element temperature associated with change in ice content
+										delta_w_ck1=(EMS[i].VG.fromHtoTHETA(hw0+(Constants::lh_fusion/(Constants::g*EMS[i].meltfreeze_tk))*std::min(0., (EMS[i].Te + delta_Te_adv[i] + delta_Te_adv_i[i] + delta_Te[i] + delta_Te_ck1)-EMS[i].meltfreeze_tk))) - theta_np1_mp1[i];
+										//Now check secant
+										ck=((delta_w_bk + bk*(Constants::density_ice/Constants::density_water))*ak  -  (delta_w_ak + ak*(Constants::density_ice/Constants::density_water))*bk)  /  ((delta_w_bk + bk*(Constants::density_ice/Constants::density_water)) - (delta_w_ak + ak*(Constants::density_ice/Constants::density_water)));
+										delta_Te_ck=((theta_i_np1_m[i] - theta_i_n[i]) + ck) / ((tmp_c_p * tmp_rho) / ( Constants::density_ice * Constants::lh_fusion ));			//Change in element temperature associated with change in ice content
+										delta_w_ck=(EMS[i].VG.fromHtoTHETA(hw0+(Constants::lh_fusion/(Constants::g*EMS[i].meltfreeze_tk))*std::min(0., (EMS[i].Te + delta_Te_adv[i] + delta_Te_adv_i[i] + delta_Te[i] + delta_Te_ck)-EMS[i].meltfreeze_tk))) - theta_np1_mp1[i];
+										//Now check if bisect or secant is a better approximation
+										err_ak = EMS[i].VG.fromHtoTHETA(hw0+(Constants::lh_fusion/(Constants::g*EMS[i].meltfreeze_tk))*((EMS[i].Te + delta_Te_adv[i] + delta_Te_adv_i[i] + delta_Te[i] + delta_Te_ak)-EMS[i].meltfreeze_tk))   +   (((theta_i_np1_m[i] - theta_i_n[i]) + ak)*(Constants::density_ice/Constants::density_water))   -   EMS[i].VG.fromHtoTHETA(hw0);
+										err_bk = EMS[i].VG.fromHtoTHETA(hw0+(Constants::lh_fusion/(Constants::g*EMS[i].meltfreeze_tk))*((EMS[i].Te + delta_Te_adv[i] + delta_Te_adv_i[i] + delta_Te[i] + delta_Te_bk)-EMS[i].meltfreeze_tk))   +   (((theta_i_np1_m[i] - theta_i_n[i]) + bk)*(Constants::density_ice/Constants::density_water))   -   EMS[i].VG.fromHtoTHETA(hw0);
+										const double err_ck = EMS[i].VG.fromHtoTHETA(hw0+(Constants::lh_fusion/(Constants::g*EMS[i].meltfreeze_tk))*((EMS[i].Te + delta_Te_adv[i] + delta_Te_adv_i[i] + delta_Te[i] + delta_Te_ck)-EMS[i].meltfreeze_tk))   +   (((theta_i_np1_m[i] - theta_i_n[i]) + ck)*(Constants::density_ice/Constants::density_water))   -   EMS[i].VG.fromHtoTHETA(hw0);
+										const double err_ck1 = EMS[i].VG.fromHtoTHETA(hw0+(Constants::lh_fusion/(Constants::g*EMS[i].meltfreeze_tk))*((EMS[i].Te + delta_Te_adv[i] + delta_Te_adv_i[i] + delta_Te[i] + delta_Te_ck1)-EMS[i].meltfreeze_tk))   +   (((theta_i_np1_m[i] - theta_i_n[i]) + ck1)*(Constants::density_ice/Constants::density_water))   -   EMS[i].VG.fromHtoTHETA(hw0);
+										err_c = err_ck;
+										//if(fabs(err_ck) > fabs(err_ck1)) {	// For now, only consider bisect. Secant calculation needs verification.
+											ck=ck1;
+											delta_Te_ck=delta_Te_ck1;
+											delta_w_ck=delta_w_ck1;
+											err_c = err_ck1;
+										//}
+										if(WriteDebugOutput) {
+											const double tmp_T = EMS[i].Te + delta_Te_adv[i] + delta_Te_adv_i[i] + delta_Te[i] + delta_Te_i[i] + delta_Te_ck;
+											std::cout << "BS_ITER [" << BS_iter << std::scientific << "]: a=" << ak << " b=" << bk << " c=" << ck << " " << delta_w_ck << " " << tmp_T << " " << EMS[i].meltfreeze_tk << ": fa: " << (delta_w_ak + ak*(Constants::density_ice/Constants::density_water)) << " fb: " << (delta_w_bk + bk*(Constants::density_ice/Constants::density_water)) << " fc: " << (delta_w_ck + ck*(Constants::density_ice/Constants::density_water)) << "\n" << std::fixed;
+										}
 									}
 									//Now check if convergence is achieved
 									if(fabs(err_c) < SF_epsilon) {
@@ -1896,8 +1942,10 @@ void ReSolver1d::SolveRichardsEquation(SnowStation& Xdata, SurfaceFluxes& Sdata,
 										//And determine whether to update the left or right point
 										if(err_ak * err_c > 0.) {    //Multiply to check if same sign
 											ak=ck;
+											fb_err_a=err_c;	// SB-19 cache (used only with FAST_FREEZE_BISECTION)
 										} else {
 											bk=ck;
+											fb_err_b=err_c;
 										}
 									}
 								}
